@@ -10,7 +10,8 @@ let package = Package(
     products: [
         .library(name: "AntQuotaCore", targets: ["AntQuotaCore"]),
         .executable(name: "AntQuota", targets: ["AntQuota"]),
-        .executable(name: "antquota-claude-statusline", targets: ["AntQuotaClaudeStatusLine"])
+        .executable(name: "antquota-claude-statusline", targets: ["AntQuotaClaudeStatusLine"]),
+        .executable(name: "antquota-setup-claude", targets: ["AntQuotaSetupClaude"])
     ],
     targets: [
         .target(name: "AntQuotaCore"),
@@ -20,6 +21,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "AntQuotaClaudeStatusLine",
+            dependencies: ["AntQuotaCore"]
+        ),
+        .executableTarget(
+            name: "AntQuotaSetupClaude",
             dependencies: ["AntQuotaCore"]
         ),
         .testTarget(

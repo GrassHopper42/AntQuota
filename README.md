@@ -21,6 +21,7 @@ AntQuota is a macOS menu bar app for monitoring AI coding assistant quota usage.
 ```sh
 swift build --product AntQuota
 swift build -c release --product antquota-claude-statusline
+swift build --product antquota-setup-claude
 ```
 
 ## Test
@@ -44,47 +45,23 @@ Claude Code exposes Claude.ai subscription rate-limit usage to status line comma
 - `five_hour.used_percentage` and `five_hour.resets_at`
 - `seven_day.used_percentage` and `seven_day.resets_at`
 
-Build the AntQuota status line helper:
+Run the setup command once:
 
 ```sh
-swift build -c release --product antquota-claude-statusline
+swift run antquota-setup-claude
 ```
 
-If you do not already use a Claude Code status line, configure Claude Code `~/.claude/settings.json` directly:
+The setup command:
 
-```json
-{
-  "statusLine": {
-    "type": "command",
-    "command": "/absolute/path/to/AntQuota/.build/release/antquota-claude-statusline"
-  }
-}
-```
+- builds the release `antquota-claude-statusline` helper
+- reads `~/.claude/settings.json`
+- backs up the existing settings file before writing
+- installs AntQuota directly when no status line exists
+- preserves an existing `statusLine.command` by generating a wrapper script
 
-If you already have a `statusLine.command`, do not replace it. Claude Code runs one status line command, so replacing this field would hide your existing status line. Instead, wrap your existing command and run AntQuota as a side effect:
+Claude Code only supports one `statusLine.command`. If you already have one, AntQuota does not replace it; setup writes `~/.claude/antquota-statusline-wrapper.sh`, sends the status line JSON to AntQuota in the background, and then runs your existing command with the same input.
 
-```sh
-#!/bin/bash
-input=$(cat)
-
-printf '%s' "$input" \
-  | /absolute/path/to/AntQuota/.build/release/antquota-claude-statusline \
-  >/dev/null 2>&1
-
-printf '%s' "$input" \
-  | /path/to/your/existing/statusline-command
-```
-
-Then point `~/.claude/settings.json` at that wrapper script:
-
-```json
-{
-  "statusLine": {
-    "type": "command",
-    "command": "~/.claude/antquota-statusline-wrapper.sh"
-  }
-}
-```
+Manual setup is still possible, but prefer `swift run antquota-setup-claude` so existing status line commands are not accidentally hidden.
 
 After the next Claude Code API response, the helper writes only normalized quota data to:
 
