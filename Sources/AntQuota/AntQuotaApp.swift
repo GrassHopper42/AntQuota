@@ -12,6 +12,7 @@ struct AntQuotaApp: App {
             AntQuotaPopoverView(viewModel: viewModel)
                 .frame(width: 392)
                 .task {
+                    viewModel.refreshClaudeStatusLineSetup()
                     await viewModel.refresh(trigger: .popoverOpened)
                 }
         } label: {
@@ -32,6 +33,7 @@ final class AntQuotaViewModel: ObservableObject {
     @Published private(set) var providerStates: [ProviderDisplayState] = []
     @Published private(set) var notificationPermission: NotificationPermissionState = .unknown
     @Published private(set) var lastRefreshAt: Date?
+    @Published private(set) var claudeStatusLineSetup: ClaudeStatusLineSetupViewState = .unknown
     @Published private var warningThreshold: Double
     @Published private var criticalThreshold: Double
 
@@ -94,6 +96,7 @@ final class AntQuotaViewModel: ObservableObject {
         } else {
             notificationPermission = .unavailable
         }
+        refreshClaudeStatusLineSetup()
 
         if startsBackgroundMonitoring {
             startBackgroundMonitoring()
@@ -178,6 +181,31 @@ final class AntQuotaViewModel: ObservableObject {
 
         if trigger != .popoverOpened {
             await deliver(events: events)
+        }
+    }
+
+    func refreshClaudeStatusLineSetup() {
+        do {
+            let runner = Self.defaultClaudeStatusLineSetupRunner()
+            let inspection = try runner.installer.inspect()
+            claudeStatusLineSetup = Self.claudeSetupState(from: inspection)
+        } catch {
+            claudeStatusLineSetup = .failed(error.localizedDescription)
+        }
+    }
+
+    func installClaudeStatusLine() async {
+        claudeStatusLineSetup = .installing
+
+        do {
+            let runner = Self.defaultClaudeStatusLineSetupRunner()
+            _ = try await Task.detached {
+                try runner.install()
+            }.value
+            refreshClaudeStatusLineSetup()
+            await refresh(trigger: .manual)
+        } catch {
+            claudeStatusLineSetup = .failed(error.localizedDescription)
         }
     }
 
@@ -356,6 +384,125 @@ final class AntQuotaViewModel: ObservableObject {
         )
     }
 
+    private static func defaultClaudeStatusLineSetupRunner() -> ClaudeStatusLineSetupRunner {
+        let packageRoot = locatePackageRoot()
+        let helperURL = configuredClaudeHelperURL(packageRoot: packageRoot)
+        let installer = ClaudeStatusLineInstaller(
+            settingsURL: configuredClaudeSettingsURL(),
+            wrapperURL: configuredClaudeWrapperURL(),
+            helperURL: helperURL
+        )
+        return ClaudeStatusLineSetupRunner(
+            installer: installer,
+            packageRoot: packageRoot
+        )
+    }
+
+    private static func configuredClaudeSettingsURL() -> URL {
+        if let path = ProcessInfo.processInfo.environment["ANTQUOTA_CLAUDE_SETTINGS_PATH"],
+           !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".claude/settings.json")
+    }
+
+    private static func configuredClaudeWrapperURL() -> URL {
+        if let path = ProcessInfo.processInfo.environment["ANTQUOTA_CLAUDE_WRAPPER_PATH"],
+           !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".claude/antquota-statusline-wrapper.sh")
+    }
+
+    private static func configuredClaudeHelperURL(packageRoot: URL?) -> URL {
+        if let path = ProcessInfo.processInfo.environment["ANTQUOTA_CLAUDE_HELPER_PATH"],
+           !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+
+        if let bundledURL = Bundle.main.url(forAuxiliaryExecutable: "antquota-claude-statusline") {
+            return bundledURL
+        }
+
+        if let resourceURL = Bundle.main.url(forResource: "antquota-claude-statusline", withExtension: nil) {
+            return resourceURL
+        }
+
+        if let packageRoot {
+            return packageRoot
+                .appendingPathComponent(".build/release/antquota-claude-statusline")
+        }
+
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/AntQuota/antquota-claude-statusline")
+    }
+
+    private static func locatePackageRoot() -> URL? {
+        if let path = ProcessInfo.processInfo.environment["ANTQUOTA_PACKAGE_PATH"],
+           !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+
+        let candidates = [
+            Bundle.main.executableURL,
+            CommandLine.arguments.first.map(URL.init(fileURLWithPath:))
+        ].compactMap { $0 }
+
+        for candidate in candidates {
+            if let packageRoot = packageRoot(containing: candidate) {
+                return packageRoot
+            }
+        }
+
+        return nil
+    }
+
+    private static func packageRoot(containing url: URL) -> URL? {
+        var directory = url.resolvingSymlinksInPath()
+        if !directory.hasDirectoryPath {
+            directory.deleteLastPathComponent()
+        }
+
+        while directory.path != "/" {
+            if FileManager.default.fileExists(
+                atPath: directory.appendingPathComponent("Package.swift").path
+            ) {
+                return directory
+            }
+            directory.deleteLastPathComponent()
+        }
+
+        return nil
+    }
+
+    private static func claudeSetupState(
+        from inspection: ClaudeStatusLineSetupInspection
+    ) -> ClaudeStatusLineSetupViewState {
+        switch inspection.mode {
+        case .notConfigured:
+            return .needsConnection(existingCommand: nil)
+        case .custom(let command):
+            return .needsConnection(existingCommand: command)
+        case .direct:
+            if inspection.isConfigured {
+                return .configured
+            }
+            return .repairNeeded("Claude Code points to AntQuota, but the helper executable is missing.")
+        case .wrapper:
+            if inspection.isConfigured {
+                return .configured
+            }
+            if !inspection.helperExists {
+                return .repairNeeded("Claude Code uses the AntQuota wrapper, but the helper executable is missing.")
+            }
+            return .repairNeeded("Claude Code uses the AntQuota wrapper, but the wrapper script is missing.")
+        }
+    }
+
     private static func initialResults(now: Date, snapshotStore: LatestSnapshotStore) -> [ProviderCollectionResult] {
         let cachedResults = snapshotStore.loadResults(now: now)
         guard !cachedResults.isEmpty else {
@@ -506,6 +653,76 @@ enum NotificationPermissionState {
     case unavailable
 }
 
+enum ClaudeStatusLineSetupViewState: Equatable {
+    case unknown
+    case configured
+    case needsConnection(existingCommand: String?)
+    case repairNeeded(String)
+    case installing
+    case failed(String)
+}
+
+private struct ClaudeStatusLineSetupRunner: Sendable {
+    let installer: ClaudeStatusLineInstaller
+    let packageRoot: URL?
+
+    func install() throws -> ClaudeStatusLineInstallResult {
+        try prepareHelper()
+        return try installer.install()
+    }
+
+    private func prepareHelper() throws {
+        if FileManager.default.isExecutableFile(atPath: installer.helperURL.path) {
+            return
+        }
+
+        guard let packageRoot else {
+            throw ClaudeStatusLineSetupError.helperUnavailable(installer.helperURL.path)
+        }
+
+        try buildHelper(packageRoot: packageRoot)
+
+        guard FileManager.default.isExecutableFile(atPath: installer.helperURL.path) else {
+            throw ClaudeStatusLineSetupError.helperUnavailable(installer.helperURL.path)
+        }
+    }
+
+    private func buildHelper(packageRoot: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = [
+            "swift",
+            "build",
+            "-c",
+            "release",
+            "--product",
+            "antquota-claude-statusline"
+        ]
+        process.currentDirectoryURL = packageRoot
+
+        try process.run()
+        process.waitUntilExit()
+
+        guard process.terminationStatus == 0 else {
+            throw ClaudeStatusLineSetupError.helperBuildFailed(process.terminationStatus)
+        }
+    }
+}
+
+private enum ClaudeStatusLineSetupError: Error, LocalizedError {
+    case helperUnavailable(String)
+    case helperBuildFailed(Int32)
+
+    var errorDescription: String? {
+        switch self {
+        case .helperUnavailable(let path):
+            "Could not find an executable AntQuota Claude status line helper at \(path). Run swift run antquota-setup-claude from the AntQuota checkout, or bundle the helper with the app."
+        case .helperBuildFailed(let status):
+            "Could not build antquota-claude-statusline (exit \(status))."
+        }
+    }
+}
+
 struct AntQuotaPopoverView: View {
     @ObservedObject var viewModel: AntQuotaViewModel
     @State private var hidesPermissionBanner = false
@@ -514,6 +731,7 @@ struct AntQuotaPopoverView: View {
         VStack(alignment: .leading, spacing: 14) {
             header
             notificationPermission
+            claudeStatusLineSetup
             providerRows
             quietNotice
             Divider()
@@ -536,6 +754,7 @@ struct AntQuotaPopoverView: View {
 
             Button {
                 Task {
+                    viewModel.refreshClaudeStatusLineSetup()
                     await viewModel.refresh(trigger: .manual)
                 }
             } label: {
@@ -544,6 +763,64 @@ struct AntQuotaPopoverView: View {
             .buttonStyle(.bordered)
             .help("Refresh usage")
             .accessibilityLabel("Refresh usage")
+        }
+    }
+
+    @ViewBuilder
+    private var claudeStatusLineSetup: some View {
+        switch viewModel.claudeStatusLineSetup {
+        case .unknown, .configured:
+            EmptyView()
+        case .needsConnection(let existingCommand):
+            PermissionBanner(
+                title: "Connect Claude Code",
+                message: claudeConnectionMessage(existingCommand: existingCommand),
+                primaryTitle: "Connect Claude",
+                secondaryTitle: "Refresh",
+                primaryAction: connectClaudeStatusLine,
+                secondaryAction: viewModel.refreshClaudeStatusLineSetup
+            )
+        case .repairNeeded(let message):
+            PermissionBanner(
+                title: "Repair Claude Code connection",
+                message: "\(message) Reconnect to rebuild the helper or wrapper while preserving any existing status line command.",
+                primaryTitle: "Repair",
+                secondaryTitle: "Refresh",
+                primaryAction: connectClaudeStatusLine,
+                secondaryAction: viewModel.refreshClaudeStatusLineSetup
+            )
+        case .installing:
+            PermissionBanner(
+                title: "Connecting Claude Code",
+                message: "Building the AntQuota helper if needed, then updating ~/.claude/settings.json.",
+                primaryTitle: "Working",
+                primaryDisabled: true,
+                showsProgress: true,
+                primaryAction: {}
+            )
+        case .failed(let message):
+            PermissionBanner(
+                title: "Claude setup failed",
+                message: message,
+                primaryTitle: "Try Again",
+                secondaryTitle: "Refresh",
+                primaryAction: connectClaudeStatusLine,
+                secondaryAction: viewModel.refreshClaudeStatusLineSetup
+            )
+        }
+    }
+
+    private func claudeConnectionMessage(existingCommand: String?) -> String {
+        if existingCommand == nil {
+            return "Add AntQuota to Claude Code's status line so it can read account quota windows after Claude Code receives usage data."
+        }
+
+        return "Claude Code already has a status line command. AntQuota will preserve it through a wrapper and collect quota data in the background."
+    }
+
+    private func connectClaudeStatusLine() {
+        Task {
+            await viewModel.installClaudeStatusLine()
         }
     }
 
@@ -705,9 +982,31 @@ struct PermissionBanner: View {
     let title: String
     let message: String
     let primaryTitle: String
-    let secondaryTitle: String
+    let secondaryTitle: String?
+    let primaryDisabled: Bool
+    let showsProgress: Bool
     let primaryAction: () -> Void
-    let secondaryAction: () -> Void
+    let secondaryAction: (() -> Void)?
+
+    init(
+        title: String,
+        message: String,
+        primaryTitle: String,
+        secondaryTitle: String? = nil,
+        primaryDisabled: Bool = false,
+        showsProgress: Bool = false,
+        primaryAction: @escaping () -> Void,
+        secondaryAction: (() -> Void)? = nil
+    ) {
+        self.title = title
+        self.message = message
+        self.primaryTitle = primaryTitle
+        self.secondaryTitle = secondaryTitle
+        self.primaryDisabled = primaryDisabled
+        self.showsProgress = showsProgress
+        self.primaryAction = primaryAction
+        self.secondaryAction = secondaryAction
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -718,10 +1017,19 @@ struct PermissionBanner: View {
                 .foregroundStyle(.secondary)
 
             HStack {
+                if showsProgress {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+
                 Button(primaryTitle, action: primaryAction)
                     .buttonStyle(.borderedProminent)
-                Button(secondaryTitle, action: secondaryAction)
-                    .buttonStyle(.bordered)
+                    .disabled(primaryDisabled)
+
+                if let secondaryTitle, let secondaryAction {
+                    Button(secondaryTitle, action: secondaryAction)
+                        .buttonStyle(.bordered)
+                }
             }
         }
         .padding(12)

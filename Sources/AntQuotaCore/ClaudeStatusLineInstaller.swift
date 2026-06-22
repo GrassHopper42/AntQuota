@@ -31,6 +31,49 @@ public struct ClaudeStatusLineInstallResult: Equatable, Sendable {
     }
 }
 
+public enum ClaudeStatusLineSetupMode: Equatable, Sendable {
+    case notConfigured
+    case direct
+    case wrapper
+    case custom(command: String)
+}
+
+public struct ClaudeStatusLineSetupInspection: Equatable, Sendable {
+    public let mode: ClaudeStatusLineSetupMode
+    public let settingsURL: URL
+    public let wrapperURL: URL
+    public let helperURL: URL
+    public let helperExists: Bool
+    public let wrapperExists: Bool
+
+    public init(
+        mode: ClaudeStatusLineSetupMode,
+        settingsURL: URL,
+        wrapperURL: URL,
+        helperURL: URL,
+        helperExists: Bool,
+        wrapperExists: Bool
+    ) {
+        self.mode = mode
+        self.settingsURL = settingsURL
+        self.wrapperURL = wrapperURL
+        self.helperURL = helperURL
+        self.helperExists = helperExists
+        self.wrapperExists = wrapperExists
+    }
+
+    public var isConfigured: Bool {
+        switch mode {
+        case .direct:
+            helperExists
+        case .wrapper:
+            helperExists && wrapperExists
+        case .notConfigured, .custom:
+            false
+        }
+    }
+}
+
 public enum ClaudeStatusLineInstallerError: Error, LocalizedError, Equatable, Sendable {
     case settingsRootIsNotObject(URL)
     case statusLineIsNotObject(URL)
@@ -106,6 +149,34 @@ public struct ClaudeStatusLineInstaller: Sendable {
             wrapperURL: installedWrapperURL,
             previousCommand: previousCommand,
             installedCommand: installedCommand
+        )
+    }
+
+    public func inspect() throws -> ClaudeStatusLineSetupInspection {
+        let settings = try loadSettings()
+        let command = try existingStatusLineCommand(in: settings)
+        let mode: ClaudeStatusLineSetupMode
+
+        switch command {
+        case .none:
+            mode = .notConfigured
+        case .some(let value) where value.isEmpty:
+            mode = .notConfigured
+        case .some(let value) where value == helperURL.path:
+            mode = .direct
+        case .some(let value) where value == wrapperURL.path:
+            mode = .wrapper
+        case .some(let value):
+            mode = .custom(command: value)
+        }
+
+        return ClaudeStatusLineSetupInspection(
+            mode: mode,
+            settingsURL: settingsURL,
+            wrapperURL: wrapperURL,
+            helperURL: helperURL,
+            helperExists: FileManager.default.isExecutableFile(atPath: helperURL.path),
+            wrapperExists: FileManager.default.isExecutableFile(atPath: wrapperURL.path)
         )
     }
 

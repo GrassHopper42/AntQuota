@@ -46,13 +46,15 @@ Claude Code exposes Claude.ai subscription rate-limit usage to status line comma
 - `five_hour.used_percentage` and `five_hour.resets_at`
 - `seven_day.used_percentage` and `seven_day.resets_at`
 
-Run the setup command once:
+Open AntQuota and click **Connect Claude** in the popover. The app updates `~/.claude/settings.json`, backs up an existing settings file before writing, and preserves an existing `statusLine.command` by generating a wrapper script.
+
+From a source checkout, the button builds the release status line helper first. The CLI setup path remains available:
 
 ```sh
 swift run antquota-setup-claude
 ```
 
-The setup command:
+Setup:
 
 - builds the release `antquota-claude-statusline` helper
 - reads `~/.claude/settings.json`
