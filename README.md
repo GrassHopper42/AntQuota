@@ -50,13 +50,38 @@ Build the AntQuota status line helper:
 swift build -c release --product antquota-claude-statusline
 ```
 
-Then configure Claude Code `~/.claude/settings.json`:
+If you do not already use a Claude Code status line, configure Claude Code `~/.claude/settings.json` directly:
 
 ```json
 {
   "statusLine": {
     "type": "command",
     "command": "/absolute/path/to/AntQuota/.build/release/antquota-claude-statusline"
+  }
+}
+```
+
+If you already have a `statusLine.command`, do not replace it. Claude Code runs one status line command, so replacing this field would hide your existing status line. Instead, wrap your existing command and run AntQuota as a side effect:
+
+```sh
+#!/bin/bash
+input=$(cat)
+
+printf '%s' "$input" \
+  | /absolute/path/to/AntQuota/.build/release/antquota-claude-statusline \
+  >/dev/null 2>&1
+
+printf '%s' "$input" \
+  | /path/to/your/existing/statusline-command
+```
+
+Then point `~/.claude/settings.json` at that wrapper script:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude/antquota-statusline-wrapper.sh"
   }
 }
 ```
