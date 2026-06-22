@@ -19,6 +19,7 @@ AntQuota is a macOS menu bar app for monitoring AI coding assistant quota usage.
 
 ```sh
 swift build --product AntQuota
+swift build --product antquota-claude
 ```
 
 ## Test
@@ -61,7 +62,15 @@ Example:
 
 Codex usage is read from `~/.codex/sessions/**/*.jsonl` by scanning recent session files for `payload.rate_limits`. AntQuota uses the highest used percent from the primary and secondary windows and shows the matching reset time.
 
-Claude Code usage can be received through OpenTelemetry. Start AntQuota first, then launch Claude Code with OTLP/HTTP JSON metrics pointed at the local receiver:
+Claude Code usage can be received through OpenTelemetry. Start AntQuota first, then launch Claude Code through the wrapper:
+
+```sh
+swift run antquota-claude
+```
+
+The wrapper sets the required OTLP/HTTP JSON environment and then replaces itself with `claude`, passing through any arguments. Set `ANTQUOTA_CLAUDE_BIN=/path/to/claude` if `claude` is not on `PATH`, or `ANTQUOTA_OTLP_ENDPOINT=http://127.0.0.1:4318` to override the receiver endpoint.
+
+Equivalent manual environment:
 
 ```sh
 export CLAUDE_CODE_ENABLE_TELEMETRY=1
