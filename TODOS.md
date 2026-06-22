@@ -12,7 +12,7 @@
 
 **Context:** The approved design doc originally allowed SwiftData or SQLite for snapshot storage. `/plan-eng-review` decided to defer persistence from the first PR and add it after the fixture provider and at least one real provider fixture exist.
 
-**Depends on / blocked by:** Claude Code session-limit parser and validated retention schema.
+**Depends on / blocked by:** validated retention schema and a decision on whether token/cost-only Claude OTel snapshots are useful enough for history before session-limit windows are available.
 
 ## Evaluate file watching after provider source paths are verified
 
@@ -24,6 +24,6 @@
 
 **Cons:** Adds macOS-specific complexity and permission edge cases if introduced too early.
 
-**Context:** `/plan-eng-review` chose conservative first-PR scheduler defaults: manual refresh, popover-open refresh, background interval of at least 60 seconds, exponential backoff on repeated failures, and no network by default. FSEvents/file watching is explicitly deferred until real source paths exist.
+**Context:** `/plan-eng-review` chose conservative scheduler defaults: manual refresh, popover-open refresh, background interval of at least 60 seconds, and exponential backoff on repeated failures. AntQuota now opens a loopback-only OTLP receiver for Claude telemetry; FSEvents/file watching is still deferred until real file source paths are stable.
 
-**Depends on / blocked by:** Claude Code source inventory and sanitized provider parser.
+**Depends on / blocked by:** Claude Code source inventory beyond OTel and sanitized provider parser.

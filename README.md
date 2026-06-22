@@ -12,7 +12,8 @@ AntQuota is a macOS menu bar app for monitoring AI coding assistant quota usage.
 - Local notification delivery for warning, critical, exhausted, recovery, stale, and repeated collector-failure events
 - Local JSON quota sources with fixture fallback
 - Codex rate-limit usage from local Codex session JSONL files
-- Real Claude Code session-limit parser is intentionally deferred
+- Claude Code token and cost usage from a local OTLP/HTTP receiver
+- Real Claude Code session-limit percentage remains deferred because Claude Code's public telemetry exposes usage metrics, not subscription quota windows
 
 ## Build
 
@@ -32,7 +33,7 @@ swift test
 swift run AntQuota
 ```
 
-The app currently displays fixture data when no local source exists. `swift run` starts the menu bar UI without notification delivery because it is not an `.app` bundle; bundled app builds enable threshold alerts. The Claude Code session-limit parser, snapshot persistence, and file watching are tracked in `TODOS.md`.
+The app currently displays fixture data when no local source exists. `swift run` starts the menu bar UI without notification delivery because it is not an `.app` bundle; bundled app builds enable threshold alerts. Snapshot persistence and file watching are tracked in `TODOS.md`.
 
 ## Local JSON Sources
 
@@ -59,3 +60,16 @@ Example:
 ## Built-In Sources
 
 Codex usage is read from `~/.codex/sessions/**/*.jsonl` by scanning recent session files for `payload.rate_limits`. AntQuota uses the highest used percent from the primary and secondary windows and shows the matching reset time.
+
+Claude Code usage can be received through OpenTelemetry. Start AntQuota first, then launch Claude Code with OTLP/HTTP JSON metrics pointed at the local receiver:
+
+```sh
+export CLAUDE_CODE_ENABLE_TELEMETRY=1
+export OTEL_METRICS_EXPORTER=otlp
+export OTEL_LOGS_EXPORTER=otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/json
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+claude
+```
+
+AntQuota accepts `POST /v1/metrics` and ignores `POST /v1/logs` on `127.0.0.1:4318`. Claude OTel snapshots show observed tokens and cost as live local telemetry. They do not include a reliable session-limit percentage or reset time, so threshold alerts still require a local JSON source or a future source that exposes those quota windows.

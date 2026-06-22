@@ -88,6 +88,7 @@ public struct ProviderQuotaSnapshot: Equatable, Sendable {
     public let used: QuotaAmount?
     public let limit: QuotaAmount?
     public let percentUsed: Double?
+    public let costUSD: Double?
     public let resetAt: Date?
     public let evidence: EvidenceLevel
     public let source: UsageSource
@@ -99,6 +100,7 @@ public struct ProviderQuotaSnapshot: Equatable, Sendable {
         used: QuotaAmount? = nil,
         limit: QuotaAmount? = nil,
         percentUsed: Double? = nil,
+        costUSD: Double? = nil,
         resetAt: Date? = nil,
         evidence: EvidenceLevel,
         source: UsageSource,
@@ -109,6 +111,7 @@ public struct ProviderQuotaSnapshot: Equatable, Sendable {
         self.used = used
         self.limit = limit
         self.percentUsed = percentUsed.map { max(0, $0) }
+        self.costUSD = costUSD.map { max(0, $0) }
         self.resetAt = resetAt
         self.evidence = evidence
         self.source = source

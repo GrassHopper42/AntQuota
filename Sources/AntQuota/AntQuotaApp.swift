@@ -5,7 +5,17 @@ import UserNotifications
 
 @main
 struct AntQuotaApp: App {
-    @StateObject private var viewModel = AntQuotaViewModel()
+    private let claudeTelemetryStore: ClaudeTelemetryStore
+    private let otlpReceiver: LocalOTLPReceiver
+    @StateObject private var viewModel: AntQuotaViewModel
+
+    init() {
+        let claudeTelemetryStore = ClaudeTelemetryStore()
+        self.claudeTelemetryStore = claudeTelemetryStore
+        otlpReceiver = LocalOTLPReceiver(store: claudeTelemetryStore)
+        _viewModel = StateObject(wrappedValue: AntQuotaViewModel(claudeTelemetryStore: claudeTelemetryStore))
+        otlpReceiver.start()
+    }
 
     var body: some Scene {
         MenuBarExtra {
@@ -36,7 +46,7 @@ final class AntQuotaViewModel: ObservableObject {
     @Published private var criticalThreshold: Double
 
     private let scheduler = CollectorScheduler()
-    private let nowProvider: () -> Date
+    private let nowProvider: @Sendable () -> Date
     private let alertEvaluator = AlertEvaluator()
     private let runtimeEnvironment: RuntimeEnvironment
     private let notificationDeliverer: any NotificationDelivering
@@ -47,18 +57,22 @@ final class AntQuotaViewModel: ObservableObject {
     private var backgroundTask: Task<Void, Never>?
 
     init(
-        nowProvider: @escaping () -> Date = Date.init,
+        nowProvider: @escaping @Sendable () -> Date = Date.init,
         userDefaults: UserDefaults = .standard,
         runtimeEnvironment: RuntimeEnvironment = .current,
         notificationDeliverer: (any NotificationDelivering)? = nil,
         collectors: [any QuotaProviderCollector]? = nil,
+        claudeTelemetryStore: ClaudeTelemetryStore? = nil,
         startsBackgroundMonitoring: Bool = true
     ) {
         self.nowProvider = nowProvider
         self.userDefaults = userDefaults
         self.runtimeEnvironment = runtimeEnvironment
         self.notificationDeliverer = notificationDeliverer ?? UserNotificationDeliverer(runtimeEnvironment: runtimeEnvironment)
-        self.collectors = collectors ?? Self.defaultCollectors(nowProvider: nowProvider)
+        self.collectors = collectors ?? Self.defaultCollectors(
+            nowProvider: nowProvider,
+            claudeTelemetryStore: claudeTelemetryStore
+        )
         warningThreshold = Self.storedThreshold(
             forKey: "warningThreshold",
             in: userDefaults,
@@ -273,7 +287,10 @@ final class AntQuotaViewModel: ObservableObject {
         }
     }
 
-    private static func defaultCollectors(nowProvider: @escaping () -> Date) -> [any QuotaProviderCollector] {
+    private static func defaultCollectors(
+        nowProvider: @escaping @Sendable () -> Date,
+        claudeTelemetryStore: ClaudeTelemetryStore?
+    ) -> [any QuotaProviderCollector] {
         let now = nowProvider()
         let fixturesByProvider = Dictionary(uniqueKeysWithValues: fixtureResults(now: now).map { result in
             (result.provider, result)
@@ -298,6 +315,19 @@ final class AntQuotaViewModel: ObservableObject {
                     primary: localSourceCollector,
                     fallback: FallbackQuotaProviderCollector(
                         primary: CodexSessionQuotaCollector(),
+                        fallback: fixtureCollector
+                    )
+                )
+            }
+
+            if provider == .claudeCode, let claudeTelemetryStore {
+                return FallbackQuotaProviderCollector(
+                    primary: localSourceCollector,
+                    fallback: FallbackQuotaProviderCollector(
+                        primary: ClaudeTelemetryCollector(
+                            store: claudeTelemetryStore,
+                            nowProvider: nowProvider
+                        ),
                         fallback: fixtureCollector
                     )
                 )
