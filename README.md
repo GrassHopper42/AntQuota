@@ -12,15 +12,13 @@ AntQuota is a macOS menu bar app for monitoring AI coding assistant quota usage.
 - Local notification delivery for warning, critical, exhausted, recovery, stale, and repeated collector-failure events
 - Local JSON quota sources with fixture fallback
 - Codex rate-limit usage from local Codex session JSONL files
-- Claude Code token and cost usage from a local OTLP/HTTP receiver
 - Latest successful non-fixture snapshots persisted under `~/Library/Application Support/AntQuota/Snapshots/latest.json`
-- Real Claude Code session-limit percentage remains deferred because Claude Code's public telemetry exposes usage metrics, not subscription quota windows
+- Real Claude Code account quota/session-limit source is intentionally unresolved because it is not exposed by Claude Code CLI or individual-account public APIs
 
 ## Build
 
 ```sh
 swift build --product AntQuota
-swift build --product antquota-claude
 ```
 
 ## Test
@@ -62,24 +60,3 @@ Example:
 ## Built-In Sources
 
 Codex usage is read from `~/.codex/sessions/**/*.jsonl` by scanning recent session files for `payload.rate_limits`. AntQuota uses the highest used percent from the primary and secondary windows and shows the matching reset time.
-
-Claude Code usage can be received through OpenTelemetry. Start AntQuota first, then launch Claude Code through the wrapper:
-
-```sh
-swift run antquota-claude
-```
-
-The wrapper sets the required OTLP/HTTP JSON environment and then replaces itself with `claude`, passing through any arguments. Set `ANTQUOTA_CLAUDE_BIN=/path/to/claude` if `claude` is not on `PATH`, or `ANTQUOTA_OTLP_ENDPOINT=http://127.0.0.1:4318` to override the receiver endpoint.
-
-Equivalent manual environment:
-
-```sh
-export CLAUDE_CODE_ENABLE_TELEMETRY=1
-export OTEL_METRICS_EXPORTER=otlp
-export OTEL_LOGS_EXPORTER=otlp
-export OTEL_EXPORTER_OTLP_PROTOCOL=http/json
-export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
-claude
-```
-
-AntQuota accepts `POST /v1/metrics` and ignores `POST /v1/logs` on `127.0.0.1:4318`. Claude OTel snapshots show observed tokens and cost as live local telemetry. They do not include a reliable session-limit percentage or reset time, so threshold alerts still require a local JSON source or a future source that exposes those quota windows.

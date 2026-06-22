@@ -105,17 +105,6 @@ public struct ProviderDisplayState: Equatable, Identifiable, Sendable {
         now: Date
     ) -> ProviderDisplayState {
         guard let percent = snapshot.percentUsed else {
-            if let used = snapshot.used, used.tokens > 0 {
-                return ProviderDisplayState(
-                    provider: snapshot.provider,
-                    valueText: tokenText(used.tokens),
-                    detailText: detailText(for: snapshot, now: now),
-                    evidenceText: snapshot.evidence.displayName,
-                    riskLevel: riskLevel(for: snapshot.evidence, percent: nil),
-                    percentUsed: nil
-                )
-            }
-
             return ProviderDisplayState(
                 provider: snapshot.provider,
                 valueText: "--",
@@ -180,28 +169,9 @@ public struct ProviderDisplayState: Equatable, Identifiable, Sendable {
         }
     }
 
-    private static func riskLevel(for evidence: EvidenceLevel, percent: Double?) -> RiskLevel {
-        guard let percent else {
-            switch evidence {
-            case .live, .localEstimate:
-                return .safe
-            case .stale:
-                return .stale
-            case .unknown, .unavailable:
-                return .unknown
-            }
-        }
-
-        return riskLevel(for: evidence, percent: percent, policy: .defaults)
-    }
-
     private static func detailText(for snapshot: ProviderQuotaSnapshot, now: Date = Date()) -> String {
         if let resetAt = snapshot.resetAt {
             return "Resets \(relativeTime(until: resetAt, now: now))"
-        }
-
-        if let costUSD = snapshot.costUSD {
-            return "\(sourceDescription(for: snapshot.source)) - \(usdText(costUSD))"
         }
 
         switch snapshot.evidence {
@@ -224,8 +194,6 @@ public struct ProviderDisplayState: Equatable, Identifiable, Sendable {
             return "Fixture"
         case .localFile:
             return "Local file"
-        case .localService(let name):
-            return name
         case .none:
             return "No source"
         }
@@ -243,23 +211,6 @@ public struct ProviderDisplayState: Equatable, Identifiable, Sendable {
             return "in \(hours)h"
         }
         return "in \(minutes)m"
-    }
-
-    private static func tokenText(_ tokens: Int) -> String {
-        if tokens >= 1_000_000 {
-            return String(format: "%.1fM tok", Double(tokens) / 1_000_000)
-        }
-        if tokens >= 1_000 {
-            return String(format: "%.1fK tok", Double(tokens) / 1_000)
-        }
-        return "\(tokens) tok"
-    }
-
-    private static func usdText(_ value: Double) -> String {
-        if value < 0.01 {
-            return String(format: "$%.4f", value)
-        }
-        return String(format: "$%.2f", value)
     }
 }
 
@@ -279,12 +230,6 @@ public struct MenuBarSummary: Equatable, Sendable {
 
         switch highestRisk.riskLevel {
         case .safe:
-            if highestRisk.percentUsed == nil, highestRisk.valueText != "--" {
-                return MenuBarSummary(
-                    label: "\(highestRisk.provider.compactName) \(highestRisk.valueText)",
-                    riskLevel: .safe
-                )
-            }
             return MenuBarSummary(label: "AntQuota safe", riskLevel: .safe)
         case .stale:
             return MenuBarSummary(label: "\(highestRisk.provider.compactName) stale", riskLevel: .stale)

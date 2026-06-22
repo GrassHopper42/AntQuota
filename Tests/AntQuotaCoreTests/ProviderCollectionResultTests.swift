@@ -45,26 +45,6 @@ struct ProviderCollectionResultTests {
         #expect(display.detailText == "No reliable local source found")
     }
 
-    @Test("token-only live snapshot renders token usage without threshold alerts")
-    func tokenOnlyLiveSnapshotRendersTokenUsage() {
-        let snapshot = ProviderQuotaSnapshot(
-            provider: .claudeCode,
-            used: QuotaAmount(tokens: 1_234_567),
-            costUSD: 0.42,
-            evidence: .live,
-            source: .localService(name: "Claude Code OTel"),
-            observedAt: now
-        )
-
-        let display = ProviderDisplayState.from(.snapshot(snapshot), now: now)
-
-        #expect(display.valueText == "1.2M tok")
-        #expect(display.detailText == "Claude Code OTel - $0.42")
-        #expect(display.evidenceText == "Live")
-        #expect(display.riskLevel == .safe)
-        #expect(display.percentUsed == nil)
-    }
-
     @Test("failure reasons remain available after display mapping", arguments: ProviderCollectionFailureReason.allCases)
     func failureReasonsRemainAvailable(reason: ProviderCollectionFailureReason) {
         let failure = ProviderCollectionFailure(

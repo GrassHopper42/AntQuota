@@ -9,8 +9,7 @@ let package = Package(
     ],
     products: [
         .library(name: "AntQuotaCore", targets: ["AntQuotaCore"]),
-        .executable(name: "AntQuota", targets: ["AntQuota"]),
-        .executable(name: "antquota-claude", targets: ["AntQuotaClaudeLauncher"])
+        .executable(name: "AntQuota", targets: ["AntQuota"])
     ],
     targets: [
         .target(name: "AntQuotaCore"),
@@ -18,7 +17,6 @@ let package = Package(
             name: "AntQuota",
             dependencies: ["AntQuotaCore"]
         ),
-        .executableTarget(name: "AntQuotaClaudeLauncher"),
         .testTarget(
             name: "AntQuotaCoreTests",
             dependencies: ["AntQuotaCore"]

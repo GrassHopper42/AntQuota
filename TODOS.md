@@ -12,7 +12,7 @@
 
 **Context:** The approved design doc originally allowed SwiftData or SQLite for snapshot storage. `/plan-eng-review` decided to defer durable history until real sources were known. The latest-cache file should be treated as a schema probe before adding a retention database.
 
-**Depends on / blocked by:** validated retention schema and a decision on whether token/cost-only Claude OTel snapshots are useful enough for history before session-limit windows are available.
+**Depends on / blocked by:** validated retention schema and at least one reliable non-fixture Claude quota source.
 
 ## Evaluate file watching after provider source paths are verified
 
@@ -24,6 +24,6 @@
 
 **Cons:** Adds macOS-specific complexity and permission edge cases if introduced too early.
 
-**Context:** `/plan-eng-review` chose conservative scheduler defaults: manual refresh, popover-open refresh, background interval of at least 60 seconds, and exponential backoff on repeated failures. AntQuota now opens a loopback-only OTLP receiver for Claude telemetry; FSEvents/file watching is still deferred until real file source paths are stable.
+**Context:** `/plan-eng-review` chose conservative scheduler defaults: manual refresh, popover-open refresh, background interval of at least 60 seconds, and exponential backoff on repeated failures. FSEvents/file watching is still deferred until real file source paths are stable.
 
-**Depends on / blocked by:** Claude Code source inventory beyond OTel and sanitized provider parser.
+**Depends on / blocked by:** Claude Code account quota source inventory and sanitized provider parser.

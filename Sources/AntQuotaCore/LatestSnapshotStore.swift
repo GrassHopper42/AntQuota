@@ -143,7 +143,6 @@ private struct PersistedSnapshot: Codable {
     let usedTokens: Int?
     let tokenLimit: Int?
     let percentUsed: Double?
-    let costUSD: Double?
     let resetAt: Date?
     let observedAt: Date
     let evidence: EvidenceLevel
@@ -158,7 +157,6 @@ private struct PersistedSnapshot: Codable {
         usedTokens = snapshot.used?.tokens
         tokenLimit = snapshot.limit?.tokens
         percentUsed = snapshot.percentUsed
-        costUSD = snapshot.costUSD
         resetAt = snapshot.resetAt
         observedAt = snapshot.observedAt
         evidence = snapshot.evidence
@@ -178,7 +176,6 @@ private struct PersistedSnapshot: Codable {
             used: usedTokens.map(QuotaAmount.init(tokens:)),
             limit: tokenLimit.map(QuotaAmount.init(tokens:)),
             percentUsed: percentUsed,
-            costUSD: costUSD,
             resetAt: resetAt,
             evidence: isStale ? .stale : evidence,
             source: usageSource,
@@ -197,9 +194,6 @@ private struct PersistedUsageSource: Codable {
         case .localFile(let path):
             kind = .localFile
             value = path
-        case .localService(let name):
-            kind = .localService
-            value = name
         case .fixture, .none:
             return nil
         }
@@ -209,14 +203,11 @@ private struct PersistedUsageSource: Codable {
         switch kind {
         case .localFile:
             return .localFile(path: value)
-        case .localService:
-            return .localService(name: value)
         }
     }
 
     enum Kind: String, Codable {
         case localFile
-        case localService
     }
 }
 

@@ -5,26 +5,7 @@ import UserNotifications
 
 @main
 struct AntQuotaApp: App {
-    private let claudeTelemetryStore: ClaudeTelemetryStore
-    private let otlpReceiver: LocalOTLPReceiver
-    @StateObject private var viewModel: AntQuotaViewModel
-
-    init() {
-        let claudeTelemetryStore = ClaudeTelemetryStore()
-        let viewModel = AntQuotaViewModel(claudeTelemetryStore: claudeTelemetryStore)
-
-        self.claudeTelemetryStore = claudeTelemetryStore
-        otlpReceiver = LocalOTLPReceiver(
-            store: claudeTelemetryStore,
-            onMetricsAccepted: { [weak viewModel] _ in
-                Task { @MainActor in
-                    viewModel?.scheduleTelemetryRefresh()
-                }
-            }
-        )
-        _viewModel = StateObject(wrappedValue: viewModel)
-        otlpReceiver.start()
-    }
+    @StateObject private var viewModel = AntQuotaViewModel()
 
     var body: some Scene {
         MenuBarExtra {
@@ -65,7 +46,6 @@ final class AntQuotaViewModel: ObservableObject {
     private var previousAlertStates: [Provider: ProviderAlertState] = [:]
     private var latestResults: [ProviderCollectionResult] = []
     private var backgroundTask: Task<Void, Never>?
-    private var telemetryRefreshTask: Task<Void, Never>?
 
     init(
         nowProvider: @escaping @Sendable () -> Date = Date.init,
@@ -73,7 +53,6 @@ final class AntQuotaViewModel: ObservableObject {
         runtimeEnvironment: RuntimeEnvironment = .current,
         notificationDeliverer: (any NotificationDelivering)? = nil,
         collectors: [any QuotaProviderCollector]? = nil,
-        claudeTelemetryStore: ClaudeTelemetryStore? = nil,
         snapshotStore: LatestSnapshotStore? = nil,
         startsBackgroundMonitoring: Bool = true
     ) {
@@ -84,7 +63,6 @@ final class AntQuotaViewModel: ObservableObject {
         self.snapshotStore = snapshotStore ?? Self.defaultSnapshotStore()
         self.collectors = collectors ?? Self.defaultCollectors(
             nowProvider: nowProvider,
-            claudeTelemetryStore: claudeTelemetryStore,
             snapshotStore: self.snapshotStore
         )
         warningThreshold = Self.storedThreshold(
@@ -121,7 +99,6 @@ final class AntQuotaViewModel: ObservableObject {
 
     deinit {
         backgroundTask?.cancel()
-        telemetryRefreshTask?.cancel()
     }
 
     var policy: ThresholdPolicy {
@@ -219,14 +196,6 @@ final class AntQuotaViewModel: ObservableObject {
         }
     }
 
-    func scheduleTelemetryRefresh() {
-        telemetryRefreshTask?.cancel()
-        telemetryRefreshTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
-            await self?.refresh(trigger: .telemetryReceived)
-        }
-    }
-
     func refreshNotificationPermission() {
         Task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -313,7 +282,6 @@ final class AntQuotaViewModel: ObservableObject {
 
     private static func defaultCollectors(
         nowProvider: @escaping @Sendable () -> Date,
-        claudeTelemetryStore: ClaudeTelemetryStore?,
         snapshotStore: LatestSnapshotStore
     ) -> [any QuotaProviderCollector] {
         let now = nowProvider()
@@ -349,19 +317,6 @@ final class AntQuotaViewModel: ObservableObject {
                     primary: localSourceCollector,
                     fallback: FallbackQuotaProviderCollector(
                         primary: CodexSessionQuotaCollector(),
-                        fallback: cachedOrFixtureCollector
-                    )
-                )
-            }
-
-            if provider == .claudeCode, let claudeTelemetryStore {
-                return FallbackQuotaProviderCollector(
-                    primary: localSourceCollector,
-                    fallback: FallbackQuotaProviderCollector(
-                        primary: ClaudeTelemetryCollector(
-                            store: claudeTelemetryStore,
-                            nowProvider: nowProvider
-                        ),
                         fallback: cachedOrFixtureCollector
                     )
                 )

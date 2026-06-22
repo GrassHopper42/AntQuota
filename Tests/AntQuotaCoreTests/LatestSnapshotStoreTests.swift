@@ -12,10 +12,9 @@ struct LatestSnapshotStoreTests {
         let store = LatestSnapshotStore(fileURL: try temporaryStoreURL())
         let snapshot = ProviderQuotaSnapshot(
             provider: .claudeCode,
-            used: QuotaAmount(tokens: 4_200),
-            costUSD: 0.23,
+            percentUsed: 0.42,
             evidence: .live,
-            source: .localService(name: "Claude Code OTel"),
+            source: .localFile(path: "/tmp/claude-code.json"),
             observedAt: now
         )
 
@@ -28,10 +27,9 @@ struct LatestSnapshotStoreTests {
         }
 
         #expect(loaded.provider == .claudeCode)
-        #expect(loaded.used == QuotaAmount(tokens: 4_200))
-        #expect(loaded.costUSD == 0.23)
+        #expect(loaded.percentUsed == 0.42)
         #expect(loaded.evidence == .live)
-        #expect(loaded.source == .localService(name: "Claude Code OTel"))
+        #expect(loaded.source == .localFile(path: "/tmp/claude-code.json"))
     }
 
     @Test("old cached snapshots load as stale")
@@ -79,9 +77,9 @@ struct LatestSnapshotStoreTests {
         let store = LatestSnapshotStore(fileURL: try temporaryStoreURL())
         let claude = ProviderQuotaSnapshot(
             provider: .claudeCode,
-            used: QuotaAmount(tokens: 100),
+            percentUsed: 0.20,
             evidence: .live,
-            source: .localService(name: "Claude Code OTel"),
+            source: .localFile(path: "/tmp/claude-code.json"),
             observedAt: now
         )
         let codex = ProviderQuotaSnapshot(
