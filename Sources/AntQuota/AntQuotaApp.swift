@@ -149,7 +149,8 @@ final class AntQuotaViewModel: ObservableObject {
         guard scheduler.shouldRefresh(
             trigger: trigger,
             lastRefreshAt: lastRefreshAt,
-            now: now
+            now: now,
+            consecutiveFailureCount: scheduler.failureBackoffCount(from: previousAlertStates)
         ) else {
             return
         }

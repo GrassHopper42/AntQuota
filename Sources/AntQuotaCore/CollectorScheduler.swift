@@ -42,6 +42,13 @@ public struct CollectorScheduler: Equatable, Sendable {
         }
     }
 
+    public func failureBackoffCount(from alertStates: [Provider: ProviderAlertState]) -> Int {
+        alertStates.values
+            .filter { $0.failureReason != nil }
+            .map(\.consecutiveFailureCount)
+            .max() ?? 0
+    }
+
     public func backoffDelay(afterConsecutiveFailures failures: Int) -> TimeInterval {
         guard failures > 0 else {
             return minimumBackgroundInterval

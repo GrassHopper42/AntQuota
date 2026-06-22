@@ -58,4 +58,38 @@ struct CollectorSchedulerTests {
             consecutiveFailureCount: 2
         ))
     }
+
+    @Test("failure backoff count uses only active collector failures")
+    func failureBackoffCountUsesOnlyActiveCollectorFailures() {
+        let scheduler = CollectorScheduler()
+        let alertStates: [Provider: ProviderAlertState] = [
+            .claudeCode: ProviderAlertState(
+                provider: .claudeCode,
+                riskLevel: .unknown,
+                failureReason: .sourceMissing,
+                consecutiveFailureCount: 3
+            ),
+            .codex: ProviderAlertState(
+                provider: .codex,
+                riskLevel: .warning,
+                consecutiveFailureCount: 8
+            )
+        ]
+
+        #expect(scheduler.failureBackoffCount(from: alertStates) == 3)
+    }
+
+    @Test("failure backoff count is zero without active failures")
+    func failureBackoffCountIsZeroWithoutActiveFailures() {
+        let scheduler = CollectorScheduler()
+        let alertStates: [Provider: ProviderAlertState] = [
+            .claudeCode: ProviderAlertState(
+                provider: .claudeCode,
+                riskLevel: .safe,
+                consecutiveFailureCount: 2
+            )
+        ]
+
+        #expect(scheduler.failureBackoffCount(from: alertStates) == 0)
+    }
 }
