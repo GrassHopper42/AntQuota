@@ -1,6 +1,6 @@
 # AntQuota
 
-AntQuota is a macOS menu bar app for monitoring AI coding assistant quota usage. The first implementation is a fixture-backed vertical slice for Claude Code and Codex usage states, alert threshold evaluation, and local notification plumbing.
+AntQuota is a macOS menu bar app for monitoring AI coding assistant quota usage. The current implementation monitors Claude Code account quota via Claude Code status line data, Codex rate-limit usage from local session files, alert threshold evaluation, and local notification plumbing.
 
 ## Current Scope
 
@@ -10,15 +10,17 @@ AntQuota is a macOS menu bar app for monitoring AI coding assistant quota usage.
 - Warning and critical threshold settings stored in `UserDefaults`
 - Background refresh scheduler with a 60 second minimum interval and exponential backoff support
 - Local notification delivery for warning, critical, exhausted, recovery, stale, and repeated collector-failure events
-- Local JSON quota sources with fixture fallback
+- Local JSON quota sources for provider integrations
+- Claude Code account quota/session-limit ingestion through a status line helper
 - Codex rate-limit usage from local Codex session JSONL files
 - Latest successful non-fixture snapshots persisted under `~/Library/Application Support/AntQuota/Snapshots/latest.json`
-- Real Claude Code account quota/session-limit source is intentionally unresolved because it is not exposed by Claude Code CLI or individual-account public APIs
+- No synthetic quota fixtures in normal app fallback paths
 
 ## Build
 
 ```sh
 swift build --product AntQuota
+swift build -c release --product antquota-claude-statusline
 ```
 
 ## Test
@@ -33,7 +35,39 @@ swift test
 swift run AntQuota
 ```
 
-The app currently displays fixture data when no local source exists. `swift run` starts the menu bar UI without notification delivery because it is not an `.app` bundle; bundled app builds enable threshold alerts. Snapshot persistence and file watching are tracked in `TODOS.md`.
+`swift run` starts the menu bar UI without notification delivery because it is not an `.app` bundle; bundled app builds enable threshold alerts. If no provider source exists yet, AntQuota shows a source-missing state instead of guessed usage.
+
+## Claude Code Account Quota
+
+Claude Code exposes Claude.ai subscription rate-limit usage to status line commands. For Pro/Max subscribers, the `rate_limits` object can include:
+
+- `five_hour.used_percentage` and `five_hour.resets_at`
+- `seven_day.used_percentage` and `seven_day.resets_at`
+
+Build the AntQuota status line helper:
+
+```sh
+swift build -c release --product antquota-claude-statusline
+```
+
+Then configure Claude Code `~/.claude/settings.json`:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "/absolute/path/to/AntQuota/.build/release/antquota-claude-statusline"
+  }
+}
+```
+
+After the next Claude Code API response, the helper writes only normalized quota data to:
+
+```text
+~/Library/Application Support/AntQuota/Sources/claude-code.json
+```
+
+This is account quota data reported by Claude Code, not per-session token telemetry. It refreshes when an active Claude Code session runs the status line command; no separate Claude Code session is required solely for AntQuota.
 
 ## Local JSON Sources
 
@@ -47,15 +81,24 @@ Example:
 ```json
 {
   "provider": "claudeCode",
-  "usedTokens": 780000,
-  "tokenLimit": 1000000,
-  "resetAt": "2027-01-15T10:30:00Z",
   "observedAt": "2027-01-15T09:00:00Z",
-  "evidence": "live"
+  "evidence": "live",
+  "windows": [
+    {
+      "kind": "five_hour",
+      "percentUsed": 0.28,
+      "resetAt": "2027-01-15T12:00:00Z"
+    },
+    {
+      "kind": "seven_day",
+      "percentUsed": 0.64,
+      "resetAt": "2027-01-21T09:00:00Z"
+    }
+  ]
 }
 ```
 
-`percentUsed` may be supplied instead of `usedTokens` and `tokenLimit`. Sources older than five minutes are shown as stale. Local JSON files override built-in collectors, so they are useful for testing.
+`percentUsed` may be supplied instead of `windows`, or `usedTokens` and `tokenLimit` may be supplied to compute it. Sources older than five minutes are shown as stale. Local JSON files override built-in collectors, so they are useful for testing.
 
 ## Built-In Sources
 

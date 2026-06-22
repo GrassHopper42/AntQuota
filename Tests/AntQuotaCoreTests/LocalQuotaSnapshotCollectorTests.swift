@@ -87,6 +87,46 @@ struct LocalQuotaSnapshotCollectorTests {
         #expect(snapshot.evidence == .localEstimate)
     }
 
+    @Test("quota windows compute percent used")
+    func quotaWindowsComputePercentUsed() async throws {
+        let sourceURL = try temporarySourceURL()
+        try """
+        {
+          "provider": "claudeCode",
+          "observedAt": 1800000000,
+          "evidence": "live",
+          "windows": [
+            {
+              "kind": "five_hour",
+              "percentUsed": 0.31,
+              "resetAt": 1800003600
+            },
+            {
+              "kind": "seven_day",
+              "percentUsed": 0.62,
+              "resetAt": 1800604800
+            }
+          ]
+        }
+        """.write(to: sourceURL, atomically: true, encoding: .utf8)
+
+        let collector = LocalQuotaSnapshotCollector(
+            provider: .claudeCode,
+            sourceURL: sourceURL,
+            nowProvider: { now }
+        )
+
+        let result = await collector.collect()
+
+        guard case .snapshot(let snapshot) = result else {
+            Issue.record("Expected snapshot")
+            return
+        }
+        #expect(abs((snapshot.percentUsed ?? 0) - 0.62) < 0.0001)
+        #expect(snapshot.resetAt == Date(timeIntervalSince1970: 1_800_604_800))
+        #expect(snapshot.windows.map(\.kind) == [.fiveHour, .sevenDay])
+    }
+
     @Test("old observedAt marks source stale")
     func oldObservedAtMarksSourceStale() async throws {
         let sourceURL = try temporarySourceURL()

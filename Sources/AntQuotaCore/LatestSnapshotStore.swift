@@ -144,6 +144,7 @@ private struct PersistedSnapshot: Codable {
     let tokenLimit: Int?
     let percentUsed: Double?
     let resetAt: Date?
+    let windows: [QuotaWindowSnapshot]?
     let observedAt: Date
     let evidence: EvidenceLevel
     let source: PersistedUsageSource
@@ -158,6 +159,7 @@ private struct PersistedSnapshot: Codable {
         tokenLimit = snapshot.limit?.tokens
         percentUsed = snapshot.percentUsed
         resetAt = snapshot.resetAt
+        windows = snapshot.windows
         observedAt = snapshot.observedAt
         evidence = snapshot.evidence
         self.source = source
@@ -177,6 +179,7 @@ private struct PersistedSnapshot: Codable {
             limit: tokenLimit.map(QuotaAmount.init(tokens:)),
             percentUsed: percentUsed,
             resetAt: resetAt,
+            windows: windows ?? [],
             evidence: isStale ? .stale : evidence,
             source: usageSource,
             observedAt: observedAt,

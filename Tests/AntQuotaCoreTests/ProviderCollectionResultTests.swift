@@ -27,6 +27,34 @@ struct ProviderCollectionResultTests {
         #expect(display.detailText == "Resets in 1h 12m")
     }
 
+    @Test("snapshot windows render compact detail text")
+    func snapshotWindowsRenderCompactDetailText() {
+        let snapshot = ProviderQuotaSnapshot(
+            provider: .claudeCode,
+            windows: [
+                QuotaWindowSnapshot(
+                    kind: .fiveHour,
+                    percentUsed: 0.28,
+                    resetAt: now.addingTimeInterval(2 * 60 * 60)
+                ),
+                QuotaWindowSnapshot(
+                    kind: .sevenDay,
+                    percentUsed: 0.64,
+                    resetAt: now.addingTimeInterval(6 * 24 * 60 * 60)
+                )
+            ],
+            evidence: .live,
+            source: .localFile(path: "/tmp/claude-code.json"),
+            observedAt: now
+        )
+
+        let display = ProviderDisplayState.from(.snapshot(snapshot), now: now)
+
+        #expect(display.valueText == "64%")
+        #expect(display.riskLevel == .safe)
+        #expect(display.detailText == "5h 28% resets in 2h | 7d 64% resets in 6d")
+    }
+
     @Test("nil percent renders as unknown instead of guessing")
     func nilPercentRendersUnknown() {
         let snapshot = ProviderQuotaSnapshot(

@@ -12,7 +12,7 @@
 
 **Context:** The approved design doc originally allowed SwiftData or SQLite for snapshot storage. `/plan-eng-review` decided to defer durable history until real sources were known. The latest-cache file should be treated as a schema probe before adding a retention database.
 
-**Depends on / blocked by:** validated retention schema and at least one reliable non-fixture Claude quota source.
+**Depends on / blocked by:** validated retention schema after dogfooding the Claude Code status line source.
 
 ## Evaluate file watching after provider source paths are verified
 
@@ -26,4 +26,4 @@
 
 **Context:** `/plan-eng-review` chose conservative scheduler defaults: manual refresh, popover-open refresh, background interval of at least 60 seconds, and exponential backoff on repeated failures. FSEvents/file watching is still deferred until real file source paths are stable.
 
-**Depends on / blocked by:** Claude Code account quota source inventory and sanitized provider parser.
+**Depends on / blocked by:** dogfooding the Claude Code status line source path and Codex session scan path.

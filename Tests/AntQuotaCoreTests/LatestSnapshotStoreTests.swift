@@ -12,7 +12,13 @@ struct LatestSnapshotStoreTests {
         let store = LatestSnapshotStore(fileURL: try temporaryStoreURL())
         let snapshot = ProviderQuotaSnapshot(
             provider: .claudeCode,
-            percentUsed: 0.42,
+            windows: [
+                QuotaWindowSnapshot(
+                    kind: .fiveHour,
+                    percentUsed: 0.42,
+                    resetAt: now.addingTimeInterval(3600)
+                )
+            ],
             evidence: .live,
             source: .localFile(path: "/tmp/claude-code.json"),
             observedAt: now
@@ -28,6 +34,13 @@ struct LatestSnapshotStoreTests {
 
         #expect(loaded.provider == .claudeCode)
         #expect(loaded.percentUsed == 0.42)
+        #expect(loaded.windows == [
+            QuotaWindowSnapshot(
+                kind: .fiveHour,
+                percentUsed: 0.42,
+                resetAt: now.addingTimeInterval(3600)
+            )
+        ])
         #expect(loaded.evidence == .live)
         #expect(loaded.source == .localFile(path: "/tmp/claude-code.json"))
     }

@@ -170,6 +170,10 @@ public struct ProviderDisplayState: Equatable, Identifiable, Sendable {
     }
 
     private static func detailText(for snapshot: ProviderQuotaSnapshot, now: Date = Date()) -> String {
+        if !snapshot.windows.isEmpty {
+            return windowDetailText(for: snapshot.windows, now: now)
+        }
+
         if let resetAt = snapshot.resetAt {
             return "Resets \(relativeTime(until: resetAt, now: now))"
         }
@@ -188,6 +192,24 @@ public struct ProviderDisplayState: Equatable, Identifiable, Sendable {
         }
     }
 
+    private static func windowDetailText(for windows: [QuotaWindowSnapshot], now: Date) -> String {
+        windows
+            .sorted { lhs, rhs in
+                if lhs.kind.sortOrder == rhs.kind.sortOrder {
+                    return lhs.kind.rawValue < rhs.kind.rawValue
+                }
+                return lhs.kind.sortOrder < rhs.kind.sortOrder
+            }
+            .map { window in
+                let percent = Int((min(window.percentUsed, 9.99) * 100).rounded())
+                guard let resetAt = window.resetAt else {
+                    return "\(window.kind.displayName) \(percent)%"
+                }
+                return "\(window.kind.displayName) \(percent)% resets \(relativeTime(until: resetAt, now: now))"
+            }
+            .joined(separator: " | ")
+    }
+
     private static func sourceDescription(for source: UsageSource) -> String {
         switch source {
         case .fixture:
@@ -201,9 +223,16 @@ public struct ProviderDisplayState: Equatable, Identifiable, Sendable {
 
     private static func relativeTime(until date: Date, now: Date) -> String {
         let seconds = max(0, Int(date.timeIntervalSince(now).rounded()))
-        let hours = seconds / 3600
+        let days = seconds / 86_400
+        let hours = (seconds % 86_400) / 3600
         let minutes = (seconds % 3600) / 60
 
+        if days > 0, hours > 0 {
+            return "in \(days)d \(hours)h"
+        }
+        if days > 0 {
+            return "in \(days)d"
+        }
         if hours > 0, minutes > 0 {
             return "in \(hours)h \(minutes)m"
         }

@@ -65,6 +65,73 @@ public enum UsageSource: Equatable, Sendable {
     }
 }
 
+public enum QuotaWindowKind: String, CaseIterable, Codable, Sendable {
+    case fiveHour = "five_hour"
+    case sevenDay = "seven_day"
+    case primary
+    case secondary
+
+    public var displayName: String {
+        switch self {
+        case .fiveHour:
+            "5h"
+        case .sevenDay:
+            "7d"
+        case .primary:
+            "Primary"
+        case .secondary:
+            "Secondary"
+        }
+    }
+
+    public var sortOrder: Int {
+        switch self {
+        case .fiveHour:
+            0
+        case .sevenDay:
+            1
+        case .primary:
+            10
+        case .secondary:
+            11
+        }
+    }
+}
+
+public struct QuotaWindowSnapshot: Equatable, Codable, Sendable {
+    public let kind: QuotaWindowKind
+    public let percentUsed: Double
+    public let resetAt: Date?
+
+    public init(kind: QuotaWindowKind, percentUsed: Double, resetAt: Date? = nil) {
+        self.kind = kind
+        self.percentUsed = max(0, percentUsed)
+        self.resetAt = resetAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            kind: try container.decode(QuotaWindowKind.self, forKey: .kind),
+            percentUsed: try container.decode(Double.self, forKey: .percentUsed),
+            resetAt: try container.decodeIfPresent(Date.self, forKey: .resetAt)
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(kind, forKey: .kind)
+        try container.encode(percentUsed, forKey: .percentUsed)
+        try container.encodeIfPresent(resetAt, forKey: .resetAt)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case percentUsed
+        case resetAt
+    }
+}
+
 public struct QuotaAmount: Equatable, Sendable {
     public let tokens: Int
 
@@ -86,6 +153,7 @@ public struct ProviderQuotaSnapshot: Equatable, Sendable {
     public let limit: QuotaAmount?
     public let percentUsed: Double?
     public let resetAt: Date?
+    public let windows: [QuotaWindowSnapshot]
     public let evidence: EvidenceLevel
     public let source: UsageSource
     public let observedAt: Date
@@ -97,16 +165,28 @@ public struct ProviderQuotaSnapshot: Equatable, Sendable {
         limit: QuotaAmount? = nil,
         percentUsed: Double? = nil,
         resetAt: Date? = nil,
+        windows: [QuotaWindowSnapshot] = [],
         evidence: EvidenceLevel,
         source: UsageSource,
         observedAt: Date,
         warnings: [QuotaWarning] = []
     ) {
+        let sortedWindows = windows.sorted { lhs, rhs in
+            if lhs.kind.sortOrder == rhs.kind.sortOrder {
+                return lhs.kind.rawValue < rhs.kind.rawValue
+            }
+            return lhs.kind.sortOrder < rhs.kind.sortOrder
+        }
+        let highestWindow = sortedWindows.max { lhs, rhs in
+            lhs.percentUsed < rhs.percentUsed
+        }
+
         self.provider = provider
         self.used = used
         self.limit = limit
-        self.percentUsed = percentUsed.map { max(0, $0) }
-        self.resetAt = resetAt
+        self.percentUsed = percentUsed.map { max(0, $0) } ?? highestWindow?.percentUsed
+        self.resetAt = resetAt ?? highestWindow?.resetAt
+        self.windows = sortedWindows
         self.evidence = evidence
         self.source = source
         self.observedAt = observedAt

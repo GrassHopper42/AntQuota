@@ -51,6 +51,7 @@ public struct CodexSessionQuotaCollector: QuotaProviderCollector {
             provider: .codex,
             percentUsed: latestCandidate.percentUsed,
             resetAt: latestCandidate.resetAt,
+            windows: latestCandidate.windows,
             evidence: isStale ? .stale : .live,
             source: .localFile(path: latestCandidate.sourceURL.path),
             observedAt: latestCandidate.observedAt,
@@ -105,6 +106,7 @@ public struct CodexSessionQuotaCollector: QuotaProviderCollector {
             let candidate = CodexRateLimitCandidate(
                 percentUsed: percentUsed,
                 resetAt: window.resetsAt,
+                windows: rateLimits.quotaWindows,
                 observedAt: observedAt,
                 sourceURL: file
             )
@@ -188,6 +190,24 @@ private struct CodexRateLimits: Decodable {
                 (lhs.normalizedPercentUsed ?? 0) < (rhs.normalizedPercentUsed ?? 0)
             }
     }
+
+    var quotaWindows: [QuotaWindowSnapshot] {
+        [
+            primary.flatMap { windowSnapshot(kind: .primary, window: $0) },
+            secondary.flatMap { windowSnapshot(kind: .secondary, window: $0) }
+        ].compactMap { $0 }
+    }
+
+    private func windowSnapshot(kind: QuotaWindowKind, window: CodexRateLimitWindow) -> QuotaWindowSnapshot? {
+        guard let percentUsed = window.normalizedPercentUsed else {
+            return nil
+        }
+        return QuotaWindowSnapshot(
+            kind: kind,
+            percentUsed: percentUsed,
+            resetAt: window.resetsAt
+        )
+    }
 }
 
 private struct CodexRateLimitWindow: Decodable {
@@ -211,6 +231,7 @@ private struct CodexRateLimitWindow: Decodable {
 private struct CodexRateLimitCandidate {
     let percentUsed: Double
     let resetAt: Date?
+    let windows: [QuotaWindowSnapshot]
     let observedAt: Date
     let sourceURL: URL
 }

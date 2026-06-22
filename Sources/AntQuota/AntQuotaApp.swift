@@ -362,13 +362,12 @@ final class AntQuotaViewModel: ObservableObject {
     }
 
     private static func fixtureResults(now: Date) -> [ProviderCollectionResult] {
-        let claude = ProviderQuotaSnapshot(
+        let claudeFailure = ProviderCollectionFailure(
             provider: .claudeCode,
-            percentUsed: 0.78,
-            resetAt: now.addingTimeInterval(72 * 60),
-            evidence: .live,
-            source: .fixture,
-            observedAt: now
+            reason: .sourceMissing,
+            source: UsageSource.none,
+            observedAt: now,
+            message: "No Claude Code account quota source found. Configure the AntQuota status line helper."
         )
         let codexFailure = ProviderCollectionFailure(
             provider: .codex,
@@ -379,7 +378,7 @@ final class AntQuotaViewModel: ObservableObject {
         )
 
         return [
-            .snapshot(claude),
+            .failure(claudeFailure),
             .failure(codexFailure)
         ]
     }

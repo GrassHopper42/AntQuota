@@ -66,11 +66,12 @@ public struct LocalQuotaSnapshotCollector: QuotaProviderCollector {
             )
         }
 
-        guard let usage = usage(from: payload) else {
+        let windows = payload.windows ?? []
+        guard let usage = usage(from: payload, windows: windows) else {
             return failure(
                 reason: .parseError,
                 observedAt: now,
-                message: "Quota source must include percentUsed or usedTokens and tokenLimit"
+                message: "Quota source must include percentUsed, windows, or usedTokens and tokenLimit"
             )
         }
 
@@ -85,6 +86,7 @@ public struct LocalQuotaSnapshotCollector: QuotaProviderCollector {
             limit: usage.limit,
             percentUsed: usage.percentUsed,
             resetAt: payload.resetAt,
+            windows: windows,
             evidence: evidence,
             source: .localFile(path: sourceURL.path),
             observedAt: payloadObservedAt,
@@ -92,12 +94,20 @@ public struct LocalQuotaSnapshotCollector: QuotaProviderCollector {
         ))
     }
 
-    private func usage(from payload: LocalQuotaSnapshotPayload) -> LocalQuotaUsage? {
+    private func usage(from payload: LocalQuotaSnapshotPayload, windows: [QuotaWindowSnapshot]) -> LocalQuotaUsage? {
         if let percentUsed = payload.percentUsed {
             return LocalQuotaUsage(
                 used: payload.usedTokens.map(QuotaAmount.init(tokens:)),
                 limit: payload.tokenLimit.map(QuotaAmount.init(tokens:)),
                 percentUsed: percentUsed
+            )
+        }
+
+        if let highestWindowPercent = windows.map(\.percentUsed).max() {
+            return LocalQuotaUsage(
+                used: payload.usedTokens.map(QuotaAmount.init(tokens:)),
+                limit: payload.tokenLimit.map(QuotaAmount.init(tokens:)),
+                percentUsed: highestWindowPercent
             )
         }
 
@@ -170,6 +180,7 @@ private struct LocalQuotaSnapshotPayload: Decodable {
     let resetAt: Date?
     let observedAt: Date?
     let evidence: EvidenceLevel?
+    let windows: [QuotaWindowSnapshot]?
 }
 
 private struct LocalQuotaUsage {
