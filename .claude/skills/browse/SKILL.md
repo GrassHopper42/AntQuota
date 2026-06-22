@@ -1,0 +1,1 @@
+/Users/grasshopper42/project/antquota/.claude/skills/gstack/browse/SKILL.md
