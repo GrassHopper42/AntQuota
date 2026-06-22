@@ -14,6 +14,7 @@ AntQuota is a macOS menu bar app for monitoring AI coding assistant quota usage.
 - Claude Code account quota/session-limit ingestion through a status line helper
 - Codex rate-limit usage from local Codex session JSONL files
 - Latest successful non-fixture snapshots persisted under `~/Library/Application Support/AntQuota/Snapshots/latest.json`
+- Historical non-fixture snapshots retained under `~/Library/Application Support/AntQuota/Snapshots/history.json`
 - No synthetic quota fixtures in normal app fallback paths
 
 ## Build
@@ -105,3 +106,12 @@ Example:
 ## Built-In Sources
 
 Codex usage is read from `~/.codex/sessions/**/*.jsonl` by scanning recent session files for `payload.rate_limits`. AntQuota uses the highest used percent from the primary and secondary windows and shows the matching reset time.
+
+## Snapshot Retention
+
+AntQuota persists successful non-fixture snapshots locally:
+
+- `Snapshots/latest.json` keeps the latest snapshot per provider for restart continuity.
+- `Snapshots/history.json` keeps detailed snapshots for 14 days, then provider/day aggregates for up to 90 days.
+
+Fixture, unknown, and missing-source states are not written to snapshot storage.

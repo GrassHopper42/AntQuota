@@ -1,18 +1,18 @@
 # TODOs
 
-## Add historical snapshot retention after latest-cache dogfooding
+## Add history UI and clear-data controls
 
-**What:** Add historical retention for provider quota snapshots after the latest-snapshot cache proves the schema.
+**What:** Add UI for historical provider usage plus a clear-local-data control.
 
-**Why:** Historical usage, 14-day detailed retention, 90-day aggregates, and clear-all-data behavior need storage. AntQuota now persists only the latest successful non-fixture snapshot per provider, which is enough for restart continuity but not trend views.
+**Why:** AntQuota now stores detailed non-fixture snapshots for 14 days and daily aggregates for 90 days. The data is not yet visible in the popover, and a local-first app needs an explicit way to clear retained files.
 
-**Pros:** Keeps the current vertical slice small while preserving the approved design's storage requirement.
+**Pros:** Makes retained history useful while keeping privacy controls explicit.
 
-**Cons:** Dogfooding will not have history until this lands.
+**Cons:** Adds UI complexity to a compact menu bar surface.
 
-**Context:** The approved design doc originally allowed SwiftData or SQLite for snapshot storage. `/plan-eng-review` decided to defer durable history until real sources were known. The latest-cache file should be treated as a schema probe before adding a retention database.
+**Context:** The current retention file is `~/Library/Application Support/AntQuota/Snapshots/history.json`. It intentionally excludes fixture, unknown, and missing-source states.
 
-**Depends on / blocked by:** validated retention schema after dogfooding the Claude Code status line source.
+**Depends on / blocked by:** dogfooding history retention with real Claude status line and Codex session snapshots.
 
 ## Evaluate file watching after provider source paths are verified
 

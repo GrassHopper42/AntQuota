@@ -43,6 +43,7 @@ final class AntQuotaViewModel: ObservableObject {
     private let userDefaults: UserDefaults
     private let collectors: [any QuotaProviderCollector]
     private let snapshotStore: LatestSnapshotStore
+    private let historyStore: SnapshotHistoryStore
     private var previousAlertStates: [Provider: ProviderAlertState] = [:]
     private var latestResults: [ProviderCollectionResult] = []
     private var backgroundTask: Task<Void, Never>?
@@ -54,6 +55,7 @@ final class AntQuotaViewModel: ObservableObject {
         notificationDeliverer: (any NotificationDelivering)? = nil,
         collectors: [any QuotaProviderCollector]? = nil,
         snapshotStore: LatestSnapshotStore? = nil,
+        historyStore: SnapshotHistoryStore? = nil,
         startsBackgroundMonitoring: Bool = true
     ) {
         self.nowProvider = nowProvider
@@ -61,6 +63,7 @@ final class AntQuotaViewModel: ObservableObject {
         self.runtimeEnvironment = runtimeEnvironment
         self.notificationDeliverer = notificationDeliverer ?? UserNotificationDeliverer(runtimeEnvironment: runtimeEnvironment)
         self.snapshotStore = snapshotStore ?? Self.defaultSnapshotStore()
+        self.historyStore = historyStore ?? Self.defaultHistoryStore()
         self.collectors = collectors ?? Self.defaultCollectors(
             nowProvider: nowProvider,
             snapshotStore: self.snapshotStore
@@ -169,6 +172,7 @@ final class AntQuotaViewModel: ObservableObject {
         providerStates = nextStates
         latestResults = results
         try? snapshotStore.saveSnapshots(from: results)
+        try? historyStore.recordSnapshots(from: results, now: now)
         previousAlertStates = Self.alertStates(from: nextStates)
         lastRefreshAt = now
 
@@ -341,6 +345,14 @@ final class AntQuotaViewModel: ObservableObject {
             fileURL: FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent("Library/Application Support/AntQuota/Snapshots", isDirectory: true)
                 .appendingPathComponent("latest.json")
+        )
+    }
+
+    private static func defaultHistoryStore() -> SnapshotHistoryStore {
+        SnapshotHistoryStore(
+            fileURL: FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/AntQuota/Snapshots", isDirectory: true)
+                .appendingPathComponent("history.json")
         )
     }
 
