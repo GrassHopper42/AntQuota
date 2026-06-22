@@ -13,6 +13,81 @@ public struct SnapshotHistory: Equatable, Sendable {
     }
 }
 
+public struct SnapshotHistorySummary: Equatable, Sendable {
+    public static let empty = SnapshotHistorySummary(providerSummaries: [])
+
+    public let providerSummaries: [ProviderHistorySummary]
+
+    public init(providerSummaries: [ProviderHistorySummary]) {
+        self.providerSummaries = providerSummaries
+    }
+
+    public init(history: SnapshotHistory) {
+        let detailedByProvider = Dictionary(grouping: history.detailedSnapshots, by: \.provider)
+        let aggregatesByProvider = Dictionary(grouping: history.dailyAggregates, by: \.provider)
+
+        providerSummaries = Provider.allCases.compactMap { provider in
+            let detailed = detailedByProvider[provider] ?? []
+            let aggregates = aggregatesByProvider[provider] ?? []
+            return ProviderHistorySummary(
+                provider: provider,
+                detailedSnapshots: detailed,
+                dailyAggregates: aggregates
+            )
+        }
+    }
+
+    public var isEmpty: Bool {
+        providerSummaries.isEmpty
+    }
+}
+
+public struct ProviderHistorySummary: Equatable, Identifiable, Sendable {
+    public var id: Provider { provider }
+
+    public let provider: Provider
+    public let detailedSampleCount: Int
+    public let aggregateSampleCount: Int
+    public let latestObservedAt: Date?
+    public let latestPercentUsed: Double?
+    public let maxPercentUsed: Double?
+
+    public init?(
+        provider: Provider,
+        detailedSnapshots: [HistoricalQuotaSnapshot],
+        dailyAggregates: [DailyQuotaAggregate]
+    ) {
+        guard !detailedSnapshots.isEmpty || !dailyAggregates.isEmpty else {
+            return nil
+        }
+
+        let latestSnapshot = detailedSnapshots.max { lhs, rhs in
+            lhs.observedAt < rhs.observedAt
+        }
+        let latestAggregate = dailyAggregates.max { lhs, rhs in
+            lhs.lastObservedAt < rhs.lastObservedAt
+        }
+        let latestCandidates = [
+            latestSnapshot?.observedAt,
+            latestAggregate?.lastObservedAt
+        ].compactMap { $0 }
+
+        self.provider = provider
+        detailedSampleCount = detailedSnapshots.count
+        aggregateSampleCount = dailyAggregates.reduce(0) { $0 + $1.sampleCount }
+        latestObservedAt = latestCandidates.max()
+        latestPercentUsed = latestSnapshot?.percentUsed
+        maxPercentUsed = (
+            detailedSnapshots.compactMap(\.percentUsed)
+                + dailyAggregates.compactMap(\.maxPercentUsed)
+        ).max()
+    }
+
+    public var sampleCount: Int {
+        detailedSampleCount + aggregateSampleCount
+    }
+}
+
 public struct HistoricalQuotaSnapshot: Equatable, Codable, Sendable {
     public let provider: Provider
     public let usedTokens: Int?
@@ -176,6 +251,14 @@ public struct SnapshotHistoryStore: Sendable {
 
         let data = try Self.makeEncoder().encode(payload)
         try data.write(to: fileURL, options: .atomic)
+    }
+
+    public func clear() throws {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            return
+        }
+
+        try FileManager.default.removeItem(at: fileURL)
     }
 
     private func deduplicated(_ snapshots: [HistoricalQuotaSnapshot]) -> [HistoricalQuotaSnapshot] {

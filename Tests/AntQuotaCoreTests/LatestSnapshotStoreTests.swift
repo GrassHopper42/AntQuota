@@ -110,6 +110,24 @@ struct LatestSnapshotStoreTests {
         #expect(providers == [.claudeCode, .codex])
     }
 
+    @Test("clear removes latest snapshot cache")
+    func clearRemovesLatestSnapshotCache() throws {
+        let store = LatestSnapshotStore(fileURL: try temporaryStoreURL())
+        let snapshot = ProviderQuotaSnapshot(
+            provider: .claudeCode,
+            percentUsed: 0.20,
+            evidence: .live,
+            source: .localFile(path: "/tmp/claude-code.json"),
+            observedAt: now
+        )
+
+        try store.saveSnapshots(from: [.snapshot(snapshot)])
+        try store.clear()
+
+        #expect(store.loadResults(now: now).isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: store.fileURL.path))
+    }
+
     @Test("collector returns cached snapshot for requested provider")
     func collectorReturnsCachedSnapshotForRequestedProvider() async throws {
         let store = LatestSnapshotStore(fileURL: try temporaryStoreURL())

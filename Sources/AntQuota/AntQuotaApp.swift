@@ -13,6 +13,7 @@ struct AntQuotaApp: App {
                 .frame(width: 392)
                 .task {
                     viewModel.refreshClaudeStatusLineSetup()
+                    viewModel.refreshHistorySummary()
                     await viewModel.refresh(trigger: .popoverOpened)
                 }
         } label: {
@@ -34,6 +35,8 @@ final class AntQuotaViewModel: ObservableObject {
     @Published private(set) var notificationPermission: NotificationPermissionState = .unknown
     @Published private(set) var lastRefreshAt: Date?
     @Published private(set) var claudeStatusLineSetup: ClaudeStatusLineSetupViewState = .unknown
+    @Published private(set) var historySummary: SnapshotHistorySummary = .empty
+    @Published private(set) var localDataClearState: LocalDataClearState = .idle
     @Published private var warningThreshold: Double
     @Published private var criticalThreshold: Double
 
@@ -91,6 +94,7 @@ final class AntQuotaViewModel: ObservableObject {
             previousAlertStates: previousAlertStates
         )
         previousAlertStates = Self.alertStates(from: providerStates)
+        historySummary = Self.historySummary(from: self.historyStore, now: now)
         if runtimeEnvironment.supportsUserNotifications {
             refreshNotificationPermission()
         } else {
@@ -176,6 +180,7 @@ final class AntQuotaViewModel: ObservableObject {
         latestResults = results
         try? snapshotStore.saveSnapshots(from: results)
         try? historyStore.recordSnapshots(from: results, now: now)
+        historySummary = Self.historySummary(from: historyStore, now: now)
         previousAlertStates = Self.alertStates(from: nextStates)
         lastRefreshAt = now
 
@@ -207,6 +212,39 @@ final class AntQuotaViewModel: ObservableObject {
         } catch {
             claudeStatusLineSetup = .failed(error.localizedDescription)
         }
+    }
+
+    func refreshHistorySummary() {
+        historySummary = Self.historySummary(from: historyStore, now: nowProvider())
+    }
+
+    func clearLocalData() {
+        do {
+            try snapshotStore.clear()
+            try historyStore.clear()
+            try Provider.allCases.forEach { provider in
+                try Self.removeFileIfExists(Self.localQuotaSourceURL(for: provider))
+            }
+
+            let now = nowProvider()
+            latestResults = Self.fixtureResults(now: now)
+            providerStates = Self.displayStates(
+                from: latestResults,
+                policy: policy,
+                now: now,
+                previousAlertStates: [:]
+            )
+            previousAlertStates = Self.alertStates(from: providerStates)
+            historySummary = .empty
+            lastRefreshAt = now
+            localDataClearState = .cleared
+        } catch {
+            localDataClearState = .failed(error.localizedDescription)
+        }
+    }
+
+    func resetLocalDataClearState() {
+        localDataClearState = .idle
     }
 
     func requestNotifications() {
@@ -382,6 +420,22 @@ final class AntQuotaViewModel: ObservableObject {
                 .appendingPathComponent("Library/Application Support/AntQuota/Snapshots", isDirectory: true)
                 .appendingPathComponent("history.json")
         )
+    }
+
+    private static func historySummary(from store: SnapshotHistoryStore, now: Date) -> SnapshotHistorySummary {
+        SnapshotHistorySummary(history: store.loadHistory(now: now))
+    }
+
+    private static func removeFileIfExists(_ url: URL) throws {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+            return
+        }
+        guard !isDirectory.boolValue else {
+            return
+        }
+
+        try FileManager.default.removeItem(at: url)
     }
 
     private static func defaultClaudeStatusLineSetupRunner() -> ClaudeStatusLineSetupRunner {
@@ -665,6 +719,12 @@ enum ClaudeStatusLineSetupViewState: Equatable {
     case failed(String)
 }
 
+enum LocalDataClearState: Equatable {
+    case idle
+    case cleared
+    case failed(String)
+}
+
 private struct ClaudeStatusLineSetupRunner: Sendable {
     let installer: ClaudeStatusLineInstaller
     let packageRoot: URL?
@@ -729,6 +789,7 @@ private enum ClaudeStatusLineSetupError: Error, LocalizedError {
 struct AntQuotaPopoverView: View {
     @ObservedObject var viewModel: AntQuotaViewModel
     @State private var hidesPermissionBanner = false
+    @State private var confirmsClearLocalData = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -736,6 +797,7 @@ struct AntQuotaPopoverView: View {
             notificationPermission
             claudeStatusLineSetup
             providerRows
+            historyPanel
             quietNotice
             Divider()
             thresholdSettings
@@ -879,6 +941,19 @@ struct AntQuotaPopoverView: View {
         }
     }
 
+    private var historyPanel: some View {
+        HistoryPanelView(
+            summary: viewModel.historySummary,
+            clearState: viewModel.localDataClearState,
+            confirmsClear: $confirmsClearLocalData,
+            clearAction: {
+                viewModel.clearLocalData()
+                confirmsClearLocalData = false
+            },
+            resetClearStateAction: viewModel.resetLocalDataClearState
+        )
+    }
+
     private var quietNotice: some View {
         Text("Quiet mode: warn at \(viewModel.warningDisplay), critical at \(viewModel.criticalDisplay). Unknown sources never trigger critical alerts.")
             .font(.caption)
@@ -978,6 +1053,190 @@ struct ProviderRowView: View {
 
     private var accessibilityLabel: String {
         "\(state.provider.displayName). \(state.valueText). \(state.evidenceText). \(state.detailText)."
+    }
+}
+
+struct HistoryPanelView: View {
+    let summary: SnapshotHistorySummary
+    let clearState: LocalDataClearState
+    @Binding var confirmsClear: Bool
+    let clearAction: () -> Void
+    let resetClearStateAction: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header
+
+            if summary.isEmpty {
+                Text("No retained quota history yet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(summary.providerSummaries) { providerSummary in
+                        HistoryProviderRowView(summary: providerSummary)
+                    }
+                }
+            }
+
+            if confirmsClear {
+                clearConfirmation
+            } else {
+                clearStatus
+            }
+        }
+        .padding(12)
+        .background(.background, in: RoundedRectangle(cornerRadius: 4))
+        .overlay(
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(.quaternary, lineWidth: 1)
+        )
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("History")
+                    .font(.subheadline.weight(.semibold))
+                Text("14d detail, 90d daily max")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Button {
+                confirmsClear = true
+                resetClearStateAction()
+            } label: {
+                Image(systemName: "trash")
+            }
+            .buttonStyle(.bordered)
+            .help("Clear local usage data")
+            .accessibilityLabel("Clear local usage data")
+        }
+    }
+
+    private var clearConfirmation: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Clear retained local usage data?")
+                .font(.caption.weight(.semibold))
+            Text("This removes source JSON files, latest cache, and history. Claude Code setup is kept.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack {
+                Button("Clear", role: .destructive, action: clearAction)
+                    .buttonStyle(.borderedProminent)
+                Button("Cancel") {
+                    confirmsClear = false
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(10)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+    }
+
+    @ViewBuilder
+    private var clearStatus: some View {
+        switch clearState {
+        case .idle:
+            EmptyView()
+        case .cleared:
+            Text("Local usage data cleared.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .failed(let message):
+            Text("Clear failed: \(message)")
+                .font(.caption)
+                .foregroundStyle(.red)
+        }
+    }
+}
+
+struct HistoryProviderRowView: View {
+    let summary: ProviderHistorySummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(summary.provider.displayName)
+                        .font(.caption.weight(.semibold))
+                    Text(sampleText)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(maxText)
+                        .font(.caption.weight(.bold))
+                        .monospacedDigit()
+                    Text(latestText)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            ProgressView(value: progressValue)
+                .controlSize(.mini)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var sampleText: String {
+        "\(summary.sampleCount) samples"
+    }
+
+    private var maxText: String {
+        guard let percent = summary.maxPercentUsed else {
+            return "Max --"
+        }
+
+        return "Max \(Int((min(percent, 9.99) * 100).rounded()))%"
+    }
+
+    private var latestText: String {
+        guard let observedAt = summary.latestObservedAt else {
+            return "No recent samples"
+        }
+
+        let prefix: String
+        if let latestPercent = summary.latestPercentUsed {
+            prefix = "Latest \(Int((min(latestPercent, 9.99) * 100).rounded()))%"
+        } else {
+            prefix = "Latest archived"
+        }
+
+        return "\(prefix) \(Self.relativeAge(since: observedAt))"
+    }
+
+    private var progressValue: Double {
+        guard let percent = summary.maxPercentUsed else {
+            return 0
+        }
+        return min(max(percent, 0), 1)
+    }
+
+    private static func relativeAge(since date: Date, now: Date = Date()) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(date).rounded()))
+        let days = seconds / 86_400
+        let hours = (seconds % 86_400) / 3600
+        let minutes = (seconds % 3600) / 60
+
+        if days > 0 {
+            return "\(days)d ago"
+        }
+        if hours > 0 {
+            return "\(hours)h ago"
+        }
+        if minutes > 0 {
+            return "\(minutes)m ago"
+        }
+        return "now"
     }
 }
 

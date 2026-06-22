@@ -53,6 +53,14 @@ public struct LatestSnapshotStore: Sendable {
         try data.write(to: fileURL, options: .atomic)
     }
 
+    public func clear() throws {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            return
+        }
+
+        try FileManager.default.removeItem(at: fileURL)
+    }
+
     private func loadPayload() throws -> LatestSnapshotPayload {
         let data = try Data(contentsOf: fileURL)
         return try Self.makeDecoder().decode(LatestSnapshotPayload.self, from: data)

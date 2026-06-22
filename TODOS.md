@@ -1,19 +1,5 @@
 # TODOs
 
-## Add history UI and clear-data controls
-
-**What:** Add UI for historical provider usage plus a clear-local-data control.
-
-**Why:** AntQuota now stores detailed non-fixture snapshots for 14 days and daily aggregates for 90 days. The data is not yet visible in the popover, and a local-first app needs an explicit way to clear retained files.
-
-**Pros:** Makes retained history useful while keeping privacy controls explicit.
-
-**Cons:** Adds UI complexity to a compact menu bar surface.
-
-**Context:** The current retention file is `~/Library/Application Support/AntQuota/Snapshots/history.json`. It intentionally excludes fixture, unknown, and missing-source states.
-
-**Depends on / blocked by:** dogfooding history retention with real Claude status line and Codex session snapshots.
-
 ## Evaluate file watching after provider source paths are verified
 
 **What:** Evaluate FSEvents or file-specific watching for real Claude/Codex provider sources after their stable local paths are verified.
