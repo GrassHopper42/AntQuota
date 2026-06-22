@@ -7,11 +7,17 @@ final class LocalOTLPReceiver: @unchecked Sendable {
     private let ingestor = ClaudeOTLPMetricIngestor()
     private let queue = DispatchQueue(label: "antquota.local-otlp-receiver")
     private let port: UInt16
+    private let onMetricsAccepted: @Sendable (Int) -> Void
     private var serverSocket: Int32 = -1
 
-    init(store: ClaudeTelemetryStore, port: UInt16 = 4318) {
+    init(
+        store: ClaudeTelemetryStore,
+        port: UInt16 = 4318,
+        onMetricsAccepted: @escaping @Sendable (Int) -> Void = { _ in }
+    ) {
         self.store = store
         self.port = port
+        self.onMetricsAccepted = onMetricsAccepted
     }
 
     func start() {
@@ -126,6 +132,9 @@ final class LocalOTLPReceiver: @unchecked Sendable {
         case ("POST", "/v1/metrics"):
             do {
                 let count = try await ingestor.ingestMetricsJSON(request.body, into: store)
+                if count > 0 {
+                    onMetricsAccepted(count)
+                }
                 return .json(status: 200, reason: "OK", body: #"{"accepted":\#(count)}"#)
             } catch {
                 return .badRequest("Invalid OTLP metrics JSON")

@@ -7,13 +7,14 @@ import Testing
 struct CollectorSchedulerTests {
     private let now = Date(timeIntervalSinceReferenceDate: 1_000)
 
-    @Test("manual and popover refresh always refresh")
-    func manualAndPopoverAlwaysRefresh() {
+    @Test("manual popover and telemetry refresh always refresh")
+    func manualPopoverAndTelemetryAlwaysRefresh() {
         let scheduler = CollectorScheduler()
         let lastRefresh = now
 
         #expect(scheduler.shouldRefresh(trigger: .manual, lastRefreshAt: lastRefresh, now: now))
         #expect(scheduler.shouldRefresh(trigger: .popoverOpened, lastRefreshAt: lastRefresh, now: now))
+        #expect(scheduler.shouldRefresh(trigger: .telemetryReceived, lastRefreshAt: lastRefresh, now: now))
     }
 
     @Test("background refresh respects minimum sixty second interval")

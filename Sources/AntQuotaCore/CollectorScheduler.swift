@@ -4,6 +4,7 @@ public enum RefreshTrigger: Equatable, Sendable {
     case manual
     case popoverOpened
     case background
+    case telemetryReceived
 }
 
 public struct CollectorScheduler: Equatable, Sendable {
@@ -28,7 +29,7 @@ public struct CollectorScheduler: Equatable, Sendable {
         consecutiveFailureCount: Int = 0
     ) -> Bool {
         switch trigger {
-        case .manual, .popoverOpened:
+        case .manual, .popoverOpened, .telemetryReceived:
             return true
         case .background:
             guard let lastRefreshAt else {

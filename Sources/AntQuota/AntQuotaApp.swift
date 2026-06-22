@@ -11,9 +11,18 @@ struct AntQuotaApp: App {
 
     init() {
         let claudeTelemetryStore = ClaudeTelemetryStore()
+        let viewModel = AntQuotaViewModel(claudeTelemetryStore: claudeTelemetryStore)
+
         self.claudeTelemetryStore = claudeTelemetryStore
-        otlpReceiver = LocalOTLPReceiver(store: claudeTelemetryStore)
-        _viewModel = StateObject(wrappedValue: AntQuotaViewModel(claudeTelemetryStore: claudeTelemetryStore))
+        otlpReceiver = LocalOTLPReceiver(
+            store: claudeTelemetryStore,
+            onMetricsAccepted: { [weak viewModel] _ in
+                Task { @MainActor in
+                    viewModel?.scheduleTelemetryRefresh()
+                }
+            }
+        )
+        _viewModel = StateObject(wrappedValue: viewModel)
         otlpReceiver.start()
     }
 
@@ -55,6 +64,7 @@ final class AntQuotaViewModel: ObservableObject {
     private var previousAlertStates: [Provider: ProviderAlertState] = [:]
     private var latestResults: [ProviderCollectionResult] = []
     private var backgroundTask: Task<Void, Never>?
+    private var telemetryRefreshTask: Task<Void, Never>?
 
     init(
         nowProvider: @escaping @Sendable () -> Date = Date.init,
@@ -107,6 +117,7 @@ final class AntQuotaViewModel: ObservableObject {
 
     deinit {
         backgroundTask?.cancel()
+        telemetryRefreshTask?.cancel()
     }
 
     var policy: ThresholdPolicy {
@@ -200,6 +211,14 @@ final class AntQuotaViewModel: ObservableObject {
                     notificationPermission = .denied
                 }
             }
+        }
+    }
+
+    func scheduleTelemetryRefresh() {
+        telemetryRefreshTask?.cancel()
+        telemetryRefreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            await self?.refresh(trigger: .telemetryReceived)
         }
     }
 
