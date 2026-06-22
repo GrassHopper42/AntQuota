@@ -61,6 +61,7 @@ final class AntQuotaViewModel: ObservableObject {
     private let notificationDeliverer: any NotificationDelivering
     private let userDefaults: UserDefaults
     private let collectors: [any QuotaProviderCollector]
+    private let snapshotStore: LatestSnapshotStore
     private var previousAlertStates: [Provider: ProviderAlertState] = [:]
     private var latestResults: [ProviderCollectionResult] = []
     private var backgroundTask: Task<Void, Never>?
@@ -73,15 +74,18 @@ final class AntQuotaViewModel: ObservableObject {
         notificationDeliverer: (any NotificationDelivering)? = nil,
         collectors: [any QuotaProviderCollector]? = nil,
         claudeTelemetryStore: ClaudeTelemetryStore? = nil,
+        snapshotStore: LatestSnapshotStore? = nil,
         startsBackgroundMonitoring: Bool = true
     ) {
         self.nowProvider = nowProvider
         self.userDefaults = userDefaults
         self.runtimeEnvironment = runtimeEnvironment
         self.notificationDeliverer = notificationDeliverer ?? UserNotificationDeliverer(runtimeEnvironment: runtimeEnvironment)
+        self.snapshotStore = snapshotStore ?? Self.defaultSnapshotStore()
         self.collectors = collectors ?? Self.defaultCollectors(
             nowProvider: nowProvider,
-            claudeTelemetryStore: claudeTelemetryStore
+            claudeTelemetryStore: claudeTelemetryStore,
+            snapshotStore: self.snapshotStore
         )
         warningThreshold = Self.storedThreshold(
             forKey: "warningThreshold",
@@ -96,7 +100,7 @@ final class AntQuotaViewModel: ObservableObject {
         normalizeThresholds()
 
         let now = nowProvider()
-        latestResults = Self.fixtureResults(now: now)
+        latestResults = Self.initialResults(now: now, snapshotStore: self.snapshotStore)
         providerStates = Self.displayStates(
             from: latestResults,
             policy: policy,
@@ -186,6 +190,7 @@ final class AntQuotaViewModel: ObservableObject {
 
         providerStates = nextStates
         latestResults = results
+        try? snapshotStore.saveSnapshots(from: results)
         previousAlertStates = Self.alertStates(from: nextStates)
         lastRefreshAt = now
 
@@ -308,7 +313,8 @@ final class AntQuotaViewModel: ObservableObject {
 
     private static func defaultCollectors(
         nowProvider: @escaping @Sendable () -> Date,
-        claudeTelemetryStore: ClaudeTelemetryStore?
+        claudeTelemetryStore: ClaudeTelemetryStore?,
+        snapshotStore: LatestSnapshotStore
     ) -> [any QuotaProviderCollector] {
         let now = nowProvider()
         let fixturesByProvider = Dictionary(uniqueKeysWithValues: fixtureResults(now: now).map { result in
@@ -328,13 +334,22 @@ final class AntQuotaViewModel: ObservableObject {
                 provider: provider,
                 result: fixture
             )
+            let cachedSnapshotCollector = LatestSnapshotCollector(
+                provider: provider,
+                store: snapshotStore,
+                nowProvider: nowProvider
+            )
+            let cachedOrFixtureCollector = FallbackQuotaProviderCollector(
+                primary: cachedSnapshotCollector,
+                fallback: fixtureCollector
+            )
 
             if provider == .codex {
                 return FallbackQuotaProviderCollector(
                     primary: localSourceCollector,
                     fallback: FallbackQuotaProviderCollector(
                         primary: CodexSessionQuotaCollector(),
-                        fallback: fixtureCollector
+                        fallback: cachedOrFixtureCollector
                     )
                 )
             }
@@ -347,14 +362,14 @@ final class AntQuotaViewModel: ObservableObject {
                             store: claudeTelemetryStore,
                             nowProvider: nowProvider
                         ),
-                        fallback: fixtureCollector
+                        fallback: cachedOrFixtureCollector
                     )
                 )
             }
 
             return FallbackQuotaProviderCollector(
                 primary: localSourceCollector,
-                fallback: fixtureCollector
+                fallback: cachedOrFixtureCollector
             )
         }
     }
@@ -363,6 +378,32 @@ final class AntQuotaViewModel: ObservableObject {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/AntQuota/Sources", isDirectory: true)
             .appendingPathComponent(provider.localSourceFilename)
+    }
+
+    private static func defaultSnapshotStore() -> LatestSnapshotStore {
+        LatestSnapshotStore(
+            fileURL: FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/AntQuota/Snapshots", isDirectory: true)
+                .appendingPathComponent("latest.json")
+        )
+    }
+
+    private static func initialResults(now: Date, snapshotStore: LatestSnapshotStore) -> [ProviderCollectionResult] {
+        let cachedResults = snapshotStore.loadResults(now: now)
+        guard !cachedResults.isEmpty else {
+            return fixtureResults(now: now)
+        }
+
+        let fixturesByProvider = Dictionary(uniqueKeysWithValues: fixtureResults(now: now).map { result in
+            (result.provider, result)
+        })
+        let cachedByProvider = Dictionary(uniqueKeysWithValues: cachedResults.map { result in
+            (result.provider, result)
+        })
+
+        return Provider.allCases.compactMap { provider in
+            cachedByProvider[provider] ?? fixturesByProvider[provider]
+        }
     }
 
     private static func fixtureResults(now: Date) -> [ProviderCollectionResult] {

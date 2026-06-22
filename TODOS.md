@@ -1,16 +1,16 @@
 # TODOs
 
-## Add local snapshot persistence after provider fixtures
+## Add historical snapshot retention after latest-cache dogfooding
 
-**What:** Add local snapshot persistence for provider quota snapshots after real Claude/Codex fixtures prove the schema.
+**What:** Add historical retention for provider quota snapshots after the latest-snapshot cache proves the schema.
 
-**Why:** Historical usage, 14-day detailed retention, 90-day aggregates, and clear-all-data behavior need storage. The first PR intentionally uses in-memory snapshots plus `UserDefaults`/`AppStorage` settings so the schema is not locked before real sources are known.
+**Why:** Historical usage, 14-day detailed retention, 90-day aggregates, and clear-all-data behavior need storage. AntQuota now persists only the latest successful non-fixture snapshot per provider, which is enough for restart continuity but not trend views.
 
-**Pros:** Keeps the first vertical slice small while preserving the approved design's storage requirement.
+**Pros:** Keeps the current vertical slice small while preserving the approved design's storage requirement.
 
-**Cons:** Version 1 dogfooding will not have history until this lands.
+**Cons:** Dogfooding will not have history until this lands.
 
-**Context:** The approved design doc originally allowed SwiftData or SQLite for snapshot storage. `/plan-eng-review` decided to defer persistence from the first PR and add it after the fixture provider and at least one real provider fixture exist.
+**Context:** The approved design doc originally allowed SwiftData or SQLite for snapshot storage. `/plan-eng-review` decided to defer durable history until real sources were known. The latest-cache file should be treated as a schema probe before adding a retention database.
 
 **Depends on / blocked by:** validated retention schema and a decision on whether token/cost-only Claude OTel snapshots are useful enough for history before session-limit windows are available.
 

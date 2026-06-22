@@ -13,6 +13,7 @@ AntQuota is a macOS menu bar app for monitoring AI coding assistant quota usage.
 - Local JSON quota sources with fixture fallback
 - Codex rate-limit usage from local Codex session JSONL files
 - Claude Code token and cost usage from a local OTLP/HTTP receiver
+- Latest successful non-fixture snapshots persisted under `~/Library/Application Support/AntQuota/Snapshots/latest.json`
 - Real Claude Code session-limit percentage remains deferred because Claude Code's public telemetry exposes usage metrics, not subscription quota windows
 
 ## Build
