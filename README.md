@@ -26,6 +26,20 @@ swift build -c release --product antquota-claude-statusline
 swift build --product antquota-setup-claude
 ```
 
+Build a local macOS app bundle:
+
+```sh
+scripts/build-app.sh
+```
+
+The app bundle is written to:
+
+```text
+dist/AntQuota.app
+```
+
+The bundle includes the `antquota-claude-statusline` helper in `Contents/MacOS` and is ad-hoc signed for local development. It runs as a menu bar app without a Dock icon.
+
 ## Test
 
 ```sh
@@ -39,6 +53,12 @@ swift run AntQuota
 ```
 
 `swift run` starts the menu bar UI without notification delivery because it is not an `.app` bundle; bundled app builds enable threshold alerts. If no provider source exists yet, AntQuota shows a source-missing state instead of guessed usage.
+
+Run the local app bundle:
+
+```sh
+open dist/AntQuota.app
+```
 
 ## Claude Code Account Quota
 

@@ -478,16 +478,23 @@ final class AntQuotaViewModel: ObservableObject {
             return URL(fileURLWithPath: path)
         }
 
+        let bundledURL = Bundle.main.url(forAuxiliaryExecutable: "antquota-claude-statusline")
+        let resourceURL = Bundle.main.url(forResource: "antquota-claude-statusline", withExtension: nil)
+        if Bundle.main.bundleURL.pathExtension.caseInsensitiveCompare("app") == .orderedSame,
+           let appBundledURL = bundledURL ?? resourceURL {
+            return appBundledURL
+        }
+
         if let packageRoot {
             return packageRoot
                 .appendingPathComponent(".build/release/antquota-claude-statusline")
         }
 
-        if let bundledURL = Bundle.main.url(forAuxiliaryExecutable: "antquota-claude-statusline") {
+        if let bundledURL {
             return bundledURL
         }
 
-        if let resourceURL = Bundle.main.url(forResource: "antquota-claude-statusline", withExtension: nil) {
+        if let resourceURL {
             return resourceURL
         }
 
