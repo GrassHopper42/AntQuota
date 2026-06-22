@@ -1,6 +1,6 @@
 import Foundation
 
-public enum Provider: String, CaseIterable, Identifiable, Sendable {
+public enum Provider: String, CaseIterable, Codable, Identifiable, Sendable {
     case claudeCode
     case codex
 
@@ -25,7 +25,7 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-public enum EvidenceLevel: String, CaseIterable, Sendable {
+public enum EvidenceLevel: String, CaseIterable, Codable, Sendable {
     case live
     case localEstimate
     case stale
@@ -195,5 +195,34 @@ public struct FixtureQuotaProviderCollector: QuotaProviderCollector {
 
     public func collect() async -> ProviderCollectionResult {
         result
+    }
+}
+
+public struct FallbackQuotaProviderCollector: QuotaProviderCollector {
+    public let provider: Provider
+
+    private let primary: any QuotaProviderCollector
+    private let fallback: any QuotaProviderCollector
+    private let fallbackFailureReasons: [ProviderCollectionFailureReason]
+
+    public init(
+        primary: any QuotaProviderCollector,
+        fallback: any QuotaProviderCollector,
+        fallbackFailureReasons: [ProviderCollectionFailureReason] = [.sourceMissing]
+    ) {
+        self.provider = primary.provider
+        self.primary = primary
+        self.fallback = fallback
+        self.fallbackFailureReasons = fallbackFailureReasons
+    }
+
+    public func collect() async -> ProviderCollectionResult {
+        let result = await primary.collect()
+        guard case .failure(let failure) = result,
+              fallbackFailureReasons.contains(failure.reason) else {
+            return result
+        }
+
+        return await fallback.collect()
     }
 }

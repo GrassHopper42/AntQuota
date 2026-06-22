@@ -10,7 +10,7 @@ AntQuota is a macOS menu bar app for monitoring AI coding assistant quota usage.
 - Warning and critical threshold settings stored in `UserDefaults`
 - Background refresh scheduler with a 60 second minimum interval and exponential backoff support
 - Local notification delivery for warning, critical, exhausted, recovery, stale, and repeated collector-failure events
-- Fixture data only; real Claude/Codex collectors are intentionally deferred
+- Local JSON quota sources with fixture fallback; real Claude/Codex log parsers are intentionally deferred
 
 ## Build
 
@@ -30,4 +30,26 @@ swift test
 swift run AntQuota
 ```
 
-The app currently displays fixture data: Claude Code at 78% live usage and Codex as an unknown source. `swift run` starts the menu bar UI without notification delivery because it is not an `.app` bundle; bundled app builds enable threshold alerts. Real local collectors, snapshot persistence, and file watching are tracked in `TODOS.md`.
+The app currently displays fixture data when no local quota source exists. `swift run` starts the menu bar UI without notification delivery because it is not an `.app` bundle; bundled app builds enable threshold alerts. Real Claude/Codex log parsers, snapshot persistence, and file watching are tracked in `TODOS.md`.
+
+## Local JSON Sources
+
+AntQuota reads normalized local quota snapshots from:
+
+- `~/Library/Application Support/AntQuota/Sources/claude-code.json`
+- `~/Library/Application Support/AntQuota/Sources/codex.json`
+
+Example:
+
+```json
+{
+  "provider": "claudeCode",
+  "usedTokens": 780000,
+  "tokenLimit": 1000000,
+  "resetAt": "2027-01-15T10:30:00Z",
+  "observedAt": "2027-01-15T09:00:00Z",
+  "evidence": "live"
+}
+```
+
+`percentUsed` may be supplied instead of `usedTokens` and `tokenLimit`. Sources older than five minutes are shown as stale.

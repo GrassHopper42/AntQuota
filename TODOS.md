@@ -12,7 +12,7 @@
 
 **Context:** The approved design doc originally allowed SwiftData or SQLite for snapshot storage. `/plan-eng-review` decided to defer persistence from the first PR and add it after the fixture provider and at least one real provider fixture exist.
 
-**Depends on / blocked by:** Fixture collector vertical slice and at least one real provider fixture.
+**Depends on / blocked by:** At least one real Claude/Codex provider parser producing the normalized local JSON source format.
 
 ## Evaluate file watching after provider source paths are verified
 
@@ -26,4 +26,4 @@
 
 **Context:** `/plan-eng-review` chose conservative first-PR scheduler defaults: manual refresh, popover-open refresh, background interval of at least 60 seconds, exponential backoff on repeated failures, and no network by default. FSEvents/file watching is explicitly deferred until real source paths exist.
 
-**Depends on / blocked by:** Claude/Codex source inventory and sanitized provider fixtures.
+**Depends on / blocked by:** Claude/Codex source inventory and sanitized provider parsers.
