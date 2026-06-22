@@ -88,7 +88,11 @@ struct ClaudeStatusLineInstallerTests {
           }
         }
         """.write(to: settingsURL, atomically: true, encoding: .utf8)
-        try "existing wrapper".write(to: wrapperURL, atomically: true, encoding: .utf8)
+        let existingWrapper = ClaudeStatusLineInstaller.wrapperScript(
+            helperPath: helperURL.path,
+            originalCommand: "/usr/local/bin/existing-status"
+        )
+        try existingWrapper.write(to: wrapperURL, atomically: true, encoding: .utf8)
 
         let installer = ClaudeStatusLineInstaller(
             settingsURL: settingsURL,
@@ -101,7 +105,57 @@ struct ClaudeStatusLineInstallerTests {
 
         #expect(result.mode == .alreadyConfigured)
         #expect(result.backupURL == nil)
-        #expect(wrapper == "existing wrapper")
+        #expect(wrapper == existingWrapper)
+    }
+
+    @Test("already configured stale wrapper is refreshed with original command")
+    func alreadyConfiguredStaleWrapperIsRefreshedWithOriginalCommand() throws {
+        let root = try temporaryDirectory()
+        let claudeDirectory = root.appendingPathComponent(".claude", isDirectory: true)
+        try FileManager.default.createDirectory(at: claudeDirectory, withIntermediateDirectories: true)
+        let settingsURL = claudeDirectory.appendingPathComponent("settings.json")
+        let oldHelperURL = root.appendingPathComponent(".build/debug/antquota-claude-statusline")
+        let helperURL = root.appendingPathComponent(".build/release/antquota-claude-statusline")
+        let wrapperURL = claudeDirectory.appendingPathComponent("antquota-statusline-wrapper.sh")
+        try FileManager.default.createDirectory(
+            at: helperURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        FileManager.default.createFile(atPath: helperURL.path, contents: Data())
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helperURL.path)
+        try """
+        {
+          "statusLine": {
+            "type": "command",
+            "command": "\(wrapperURL.path)"
+          }
+        }
+        """.write(to: settingsURL, atomically: true, encoding: .utf8)
+        try ClaudeStatusLineInstaller.wrapperScript(
+            helperPath: oldHelperURL.path,
+            originalCommand: "/tmp/existing 'status'"
+        ).write(to: wrapperURL, atomically: true, encoding: .utf8)
+
+        let installer = ClaudeStatusLineInstaller(
+            settingsURL: settingsURL,
+            wrapperURL: wrapperURL,
+            helperURL: helperURL
+        )
+        let beforeInspection = try installer.inspect()
+
+        let result = try installer.install(now: now)
+        let wrapper = try String(contentsOf: wrapperURL, encoding: .utf8)
+        let afterInspection = try installer.inspect()
+
+        #expect(beforeInspection.mode == .wrapper)
+        #expect(!beforeInspection.wrapperUsesExpectedHelper)
+        #expect(!beforeInspection.isConfigured)
+        #expect(result.mode == .alreadyConfigured)
+        #expect(result.backupURL == nil)
+        #expect(wrapper.contains("antquota_helper='\(helperURL.path)'"))
+        #expect(wrapper.contains("original_command='/tmp/existing '\"'\"'status'\"'\"''"))
+        #expect(afterInspection.wrapperUsesExpectedHelper)
+        #expect(afterInspection.isConfigured)
     }
 
     @Test("inspect reports missing settings as not configured")

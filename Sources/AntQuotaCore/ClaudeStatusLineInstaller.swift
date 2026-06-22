@@ -45,6 +45,7 @@ public struct ClaudeStatusLineSetupInspection: Equatable, Sendable {
     public let helperURL: URL
     public let helperExists: Bool
     public let wrapperExists: Bool
+    public let wrapperUsesExpectedHelper: Bool
 
     public init(
         mode: ClaudeStatusLineSetupMode,
@@ -52,7 +53,8 @@ public struct ClaudeStatusLineSetupInspection: Equatable, Sendable {
         wrapperURL: URL,
         helperURL: URL,
         helperExists: Bool,
-        wrapperExists: Bool
+        wrapperExists: Bool,
+        wrapperUsesExpectedHelper: Bool
     ) {
         self.mode = mode
         self.settingsURL = settingsURL
@@ -60,6 +62,7 @@ public struct ClaudeStatusLineSetupInspection: Equatable, Sendable {
         self.helperURL = helperURL
         self.helperExists = helperExists
         self.wrapperExists = wrapperExists
+        self.wrapperUsesExpectedHelper = wrapperUsesExpectedHelper
     }
 
     public var isConfigured: Bool {
@@ -67,7 +70,7 @@ public struct ClaudeStatusLineSetupInspection: Equatable, Sendable {
         case .direct:
             helperExists
         case .wrapper:
-            helperExists && wrapperExists
+            helperExists && wrapperExists && wrapperUsesExpectedHelper
         case .notConfigured, .custom:
             false
         }
@@ -109,8 +112,8 @@ public struct ClaudeStatusLineInstaller: Sendable {
         let helperCommand = helperURL.path
 
         if previousCommand == helperCommand || previousCommand == wrapperURL.path {
-            if previousCommand == wrapperURL.path, !FileManager.default.fileExists(atPath: wrapperURL.path) {
-                try writeWrapper(originalCommand: nil)
+            if previousCommand == wrapperURL.path, wrapperNeedsRewrite() {
+                try writeWrapper(originalCommand: managedWrapperOriginalCommand())
             }
 
             return ClaudeStatusLineInstallResult(
@@ -176,7 +179,8 @@ public struct ClaudeStatusLineInstaller: Sendable {
             wrapperURL: wrapperURL,
             helperURL: helperURL,
             helperExists: FileManager.default.isExecutableFile(atPath: helperURL.path),
-            wrapperExists: FileManager.default.isExecutableFile(atPath: wrapperURL.path)
+            wrapperExists: FileManager.default.isExecutableFile(atPath: wrapperURL.path),
+            wrapperUsesExpectedHelper: wrapperUsesExpectedHelper()
         )
     }
 
@@ -264,6 +268,32 @@ public struct ClaudeStatusLineInstaller: Sendable {
         )
     }
 
+    private func wrapperNeedsRewrite() -> Bool {
+        !FileManager.default.fileExists(atPath: wrapperURL.path) || !wrapperUsesExpectedHelper()
+    }
+
+    private func wrapperUsesExpectedHelper() -> Bool {
+        guard let script = try? String(contentsOf: wrapperURL, encoding: .utf8) else {
+            return false
+        }
+
+        return script.contains("antquota_helper=\(Self.shellSingleQuoted(helperURL.path))")
+    }
+
+    private func managedWrapperOriginalCommand() -> String? {
+        guard let script = try? String(contentsOf: wrapperURL, encoding: .utf8) else {
+            return nil
+        }
+
+        return script
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .lazy
+            .compactMap { line in
+                Self.decodeShellSingleQuotedAssignment(String(line), prefix: "original_command=")
+            }
+            .first
+    }
+
     public static func wrapperScript(helperPath: String, originalCommand: String?) -> String {
         var lines = [
             "#!/bin/bash",
@@ -285,5 +315,20 @@ public struct ClaudeStatusLineInstaller: Sendable {
 
     private static func shellSingleQuoted(_ value: String) -> String {
         "'\(value.replacingOccurrences(of: "'", with: "'\"'\"'"))'"
+    }
+
+    private static func decodeShellSingleQuotedAssignment(_ line: String, prefix: String) -> String? {
+        let trimmedLine = line.trimmingCharacters(in: .whitespaces)
+        guard trimmedLine.hasPrefix(prefix) else {
+            return nil
+        }
+
+        let encoded = String(trimmedLine.dropFirst(prefix.count))
+        guard encoded.first == "'", encoded.last == "'" else {
+            return nil
+        }
+
+        return String(encoded.dropFirst().dropLast())
+            .replacingOccurrences(of: "'\"'\"'", with: "'")
     }
 }

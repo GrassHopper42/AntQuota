@@ -424,17 +424,17 @@ final class AntQuotaViewModel: ObservableObject {
             return URL(fileURLWithPath: path)
         }
 
+        if let packageRoot {
+            return packageRoot
+                .appendingPathComponent(".build/release/antquota-claude-statusline")
+        }
+
         if let bundledURL = Bundle.main.url(forAuxiliaryExecutable: "antquota-claude-statusline") {
             return bundledURL
         }
 
         if let resourceURL = Bundle.main.url(forResource: "antquota-claude-statusline", withExtension: nil) {
             return resourceURL
-        }
-
-        if let packageRoot {
-            return packageRoot
-                .appendingPathComponent(".build/release/antquota-claude-statusline")
         }
 
         return FileManager.default.homeDirectoryForCurrentUser
@@ -498,6 +498,9 @@ final class AntQuotaViewModel: ObservableObject {
             }
             if !inspection.helperExists {
                 return .repairNeeded("Claude Code uses the AntQuota wrapper, but the helper executable is missing.")
+            }
+            if !inspection.wrapperUsesExpectedHelper {
+                return .repairNeeded("Claude Code uses the AntQuota wrapper, but it points at an outdated helper.")
             }
             return .repairNeeded("Claude Code uses the AntQuota wrapper, but the wrapper script is missing.")
         }
