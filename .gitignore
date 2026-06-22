@@ -1,0 +1,7 @@
+.context/
+.gstack/
+.DS_Store
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
