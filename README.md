@@ -30,4 +30,4 @@ swift test
 swift run AntQuota
 ```
 
-The app currently displays fixture data: Claude Code at 78% live usage and Codex as an unknown source. Real local collectors, snapshot persistence, and file watching are tracked in `TODOS.md`.
+The app currently displays fixture data: Claude Code at 78% live usage and Codex as an unknown source. `swift run` starts the menu bar UI without notification delivery because it is not an `.app` bundle; bundled app builds enable threshold alerts. Real local collectors, snapshot persistence, and file watching are tracked in `TODOS.md`.

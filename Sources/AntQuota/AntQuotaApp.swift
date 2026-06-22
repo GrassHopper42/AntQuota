@@ -38,6 +38,7 @@ final class AntQuotaViewModel: ObservableObject {
     private let scheduler = CollectorScheduler()
     private let nowProvider: () -> Date
     private let alertEvaluator = AlertEvaluator()
+    private let runtimeEnvironment: RuntimeEnvironment
     private let notificationDeliverer: any NotificationDelivering
     private let userDefaults: UserDefaults
     private var previousAlertStates: [Provider: ProviderAlertState] = [:]
@@ -46,12 +47,14 @@ final class AntQuotaViewModel: ObservableObject {
     init(
         nowProvider: @escaping () -> Date = Date.init,
         userDefaults: UserDefaults = .standard,
-        notificationDeliverer: any NotificationDelivering = UserNotificationDeliverer(),
+        runtimeEnvironment: RuntimeEnvironment = .current,
+        notificationDeliverer: (any NotificationDelivering)? = nil,
         startsBackgroundMonitoring: Bool = true
     ) {
         self.nowProvider = nowProvider
         self.userDefaults = userDefaults
-        self.notificationDeliverer = notificationDeliverer
+        self.runtimeEnvironment = runtimeEnvironment
+        self.notificationDeliverer = notificationDeliverer ?? UserNotificationDeliverer(runtimeEnvironment: runtimeEnvironment)
         warningThreshold = Self.storedThreshold(
             forKey: "warningThreshold",
             in: userDefaults,
@@ -72,7 +75,11 @@ final class AntQuotaViewModel: ObservableObject {
             previousAlertStates: previousAlertStates
         )
         previousAlertStates = Self.alertStates(from: providerStates)
-        refreshNotificationPermission()
+        if runtimeEnvironment.supportsUserNotifications {
+            refreshNotificationPermission()
+        } else {
+            notificationPermission = .unavailable
+        }
 
         if startsBackgroundMonitoring {
             startBackgroundMonitoring()
@@ -156,6 +163,11 @@ final class AntQuotaViewModel: ObservableObject {
     }
 
     func requestNotifications() {
+        guard runtimeEnvironment.supportsUserNotifications else {
+            notificationPermission = .unavailable
+            return
+        }
+
         Task {
             do {
                 let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
@@ -320,7 +332,17 @@ protocol NotificationDelivering: Sendable {
 }
 
 struct UserNotificationDeliverer: NotificationDelivering, Sendable {
+    private let runtimeEnvironment: RuntimeEnvironment
+
+    init(runtimeEnvironment: RuntimeEnvironment = .current) {
+        self.runtimeEnvironment = runtimeEnvironment
+    }
+
     func deliver(_ event: AlertEvent) async {
+        guard runtimeEnvironment.supportsUserNotifications else {
+            return
+        }
+
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized
@@ -348,6 +370,7 @@ enum NotificationPermissionState {
     case notDetermined
     case granted
     case denied
+    case unavailable
 }
 
 struct AntQuotaPopoverView: View {
@@ -405,6 +428,15 @@ struct AntQuotaPopoverView: View {
         switch viewModel.notificationPermission {
         case .granted:
             EmptyView()
+        case .unavailable:
+            PermissionBanner(
+                title: "Notifications unavailable",
+                message: "Usage monitoring works in SwiftPM run mode. Build AntQuota as an app bundle to enable threshold alerts.",
+                primaryTitle: "OK",
+                secondaryTitle: "Dismiss",
+                primaryAction: { hidesPermissionBanner = true },
+                secondaryAction: { hidesPermissionBanner = true }
+            )
         case .notDetermined, .unknown:
             PermissionBanner(
                 title: "Notifications are off",
