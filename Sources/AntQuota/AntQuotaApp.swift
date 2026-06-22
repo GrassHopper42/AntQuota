@@ -284,15 +284,28 @@ final class AntQuotaViewModel: ObservableObject {
                 return nil
             }
 
-            return FallbackQuotaProviderCollector(
-                primary: LocalQuotaSnapshotCollector(
-                    provider: provider,
-                    sourceURL: localQuotaSourceURL(for: provider)
-                ),
-                fallback: FixtureQuotaProviderCollector(
-                    provider: provider,
-                    result: fixture
+            let localSourceCollector = LocalQuotaSnapshotCollector(
+                provider: provider,
+                sourceURL: localQuotaSourceURL(for: provider)
+            )
+            let fixtureCollector = FixtureQuotaProviderCollector(
+                provider: provider,
+                result: fixture
+            )
+
+            if provider == .codex {
+                return FallbackQuotaProviderCollector(
+                    primary: localSourceCollector,
+                    fallback: FallbackQuotaProviderCollector(
+                        primary: CodexSessionQuotaCollector(),
+                        fallback: fixtureCollector
+                    )
                 )
+            }
+
+            return FallbackQuotaProviderCollector(
+                primary: localSourceCollector,
+                fallback: fixtureCollector
             )
         }
     }

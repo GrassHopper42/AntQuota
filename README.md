@@ -10,7 +10,9 @@ AntQuota is a macOS menu bar app for monitoring AI coding assistant quota usage.
 - Warning and critical threshold settings stored in `UserDefaults`
 - Background refresh scheduler with a 60 second minimum interval and exponential backoff support
 - Local notification delivery for warning, critical, exhausted, recovery, stale, and repeated collector-failure events
-- Local JSON quota sources with fixture fallback; real Claude/Codex log parsers are intentionally deferred
+- Local JSON quota sources with fixture fallback
+- Codex rate-limit usage from local Codex session JSONL files
+- Real Claude Code session-limit parser is intentionally deferred
 
 ## Build
 
@@ -30,7 +32,7 @@ swift test
 swift run AntQuota
 ```
 
-The app currently displays fixture data when no local quota source exists. `swift run` starts the menu bar UI without notification delivery because it is not an `.app` bundle; bundled app builds enable threshold alerts. Real Claude/Codex log parsers, snapshot persistence, and file watching are tracked in `TODOS.md`.
+The app currently displays fixture data when no local source exists. `swift run` starts the menu bar UI without notification delivery because it is not an `.app` bundle; bundled app builds enable threshold alerts. The Claude Code session-limit parser, snapshot persistence, and file watching are tracked in `TODOS.md`.
 
 ## Local JSON Sources
 
@@ -52,4 +54,8 @@ Example:
 }
 ```
 
-`percentUsed` may be supplied instead of `usedTokens` and `tokenLimit`. Sources older than five minutes are shown as stale.
+`percentUsed` may be supplied instead of `usedTokens` and `tokenLimit`. Sources older than five minutes are shown as stale. Local JSON files override built-in collectors, so they are useful for testing.
+
+## Built-In Sources
+
+Codex usage is read from `~/.codex/sessions/**/*.jsonl` by scanning recent session files for `payload.rate_limits`. AntQuota uses the highest used percent from the primary and secondary windows and shows the matching reset time.
